@@ -46,6 +46,7 @@
 </script>
 
 <svelte:head><title>{n.title}</title></svelte:head>
+<div class="max-w-3xl">
 <h1>{n.title}</h1>
 {#if data.unavailable}
   <Alert>{errorText(t, { code: 'unavailable' })}</Alert>
@@ -57,16 +58,17 @@
       <li class:unread={!item.read_at}>
         <p><strong>{item.title}</strong></p>
         <p>{item.body}</p>
-        <p class="meta">
+        <p class="meta flex flex-wrap items-center gap-x-1.5 gap-y-1">
           <time datetime={item.created_at}>{when(item.created_at)}</time>
           · <a href={item.href}>{n.open}</a>
           {#if !item.read_at}
-            · <button type="button" class="secondary" onclick={() => markRead(item.id)}>{n.markRead}</button>
+            · <button type="button" class="secondary min-h-9 px-3" onclick={() => markRead(item.id)}>{n.markRead}</button>
           {/if}
         </p>
       </li>
     {/each}
   </ul>
-  {#if cursor}<button type="button" onclick={more}>{n.more}</button>{/if}
+  {#if cursor}<button type="button" class="secondary" onclick={more}>{n.more}</button>{/if}
 {/if}
 {#if error}<Alert>{errorText(t, error)}</Alert>{/if}
+</div>

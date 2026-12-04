@@ -135,8 +135,14 @@ every page that reads `messages[locale]`, not only through `lookupText`.
 German heading and expects the English "Sign in". `messageKeys` checks that
 the two catalogs have the same shape (`src/lib/i18n.test.ts`).
 
-The app has one colour theme (the light palette in `src/styles.css`). Contrast
-of that theme is part of the axe scan, including the states in the table above.
+Colours are the shadcn-svelte neutral tokens in `apps/web/src/app.css`, with a
+light and a dark palette that follows the operating system. Two tokens are darker
+than shadcn's defaults on purpose: `--muted-foreground` keeps grey text at 4.5:1
+on the muted background, and `--input` keeps form-control borders at 3:1. The axe
+scan runs the light palette, including the states in the table above; check dark
+mode by eye when changing tokens. Selects in GET filter forms stay plain `<select>`
+elements inside `.select-wrap`, which draws the chevron: a background image on the
+select would make axe report its contrast as incomplete.
 
 ## Screen-reader pass
 

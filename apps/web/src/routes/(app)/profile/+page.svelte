@@ -75,8 +75,10 @@
 
 <svelte:head><title>{t.profileTitle}</title></svelte:head>
 
+<div class="max-w-2xl">
 <h1>{t.profileTitle}</h1>
-<p>{t.username}: <strong>{data.user?.username}</strong> · {t.role}: {data.user && t.roles[data.user.role]}</p>
+<p class="text-muted-foreground">{t.username}: <strong class="text-foreground">{data.user?.username}</strong> · {t.role}: {data.user && t.roles[data.user.role]}</p>
+<section class="bg-card mt-6 rounded-xl border p-5 shadow-xs sm:p-6">
 <form onsubmit={saveProfile} novalidate>
   {#if profile.error}
     <ErrorSummary
@@ -95,10 +97,12 @@
   />
   <Field label={t.language} name="language" bind:value={language} options={languages} />
   {#if profile.ok}<Alert kind="success">{t.saved}</Alert>{/if}
-  <button type="submit">{t.save}</button>
+  <div class="actions"><button type="submit">{t.save}</button></div>
 </form>
+</section>
 
-<h2>{t.changePassword}</h2>
+<section class="bg-card mt-6 rounded-xl border p-5 shadow-xs sm:p-6">
+<h2 class="mt-0">{t.changePassword}</h2>
 <form onsubmit={savePassword} novalidate>
   {#if password.error}
     <ErrorSummary
@@ -124,17 +128,21 @@
     error={fieldText(t, password.fields?.new_password?.[0])}
   />
   {#if password.ok}<Alert kind="success">{t.passwordChanged}</Alert>{/if}
-  <button type="submit">{t.changePassword}</button>
+  <div class="actions"><button type="submit">{t.changePassword}</button></div>
 </form>
+</section>
 
 {#if data.prefs}
-<h2>{t.notifications.preferences}</h2>
+<section class="bg-card mt-6 rounded-xl border p-5 shadow-xs sm:p-6">
+<h2 class="mt-0">{t.notifications.preferences}</h2>
 <form onsubmit={savePrefs} novalidate>
   {#if prefsState.error}<ErrorSummary title={errorText(t, prefsState.error)} />{/if}
-  <p class="checkbox"><label><input type="checkbox" name="email" bind:checked={prefs.email} /> {t.notifications.email}</label></p>
-  <p class="checkbox"><label><input type="checkbox" name="in_app" bind:checked={prefs.in_app} /> {t.notifications.inApp}</label></p>
-  <p class="hint">{t.notifications.hint}</p>
+  <p class="checkbox my-0"><label><input type="checkbox" name="email" bind:checked={prefs.email} /> {t.notifications.email}</label></p>
+  <p class="checkbox my-0"><label><input type="checkbox" name="in_app" bind:checked={prefs.in_app} /> {t.notifications.inApp}</label></p>
+  <p class="hint my-0">{t.notifications.hint}</p>
   {#if prefsState.ok}<Alert kind="success">{t.saved}</Alert>{/if}
-  <button type="submit">{t.notifications.savePreferences}</button>
+  <div class="actions"><button type="submit">{t.notifications.savePreferences}</button></div>
 </form>
+</section>
 {/if}
+</div>

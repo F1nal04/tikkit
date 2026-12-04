@@ -209,9 +209,12 @@ export default {
   dialogClosed: 'Dialog closed.',
   menu: 'Menu',
   mainNavigation: 'Main navigation',
+  adminNavigation: 'Administration menu',
+  accountMenu: 'Account menu',
   account: 'Account',
   navSections: { portal: 'My requests', workspace: 'Help desk', admin: 'Administration' },
   nav: {
+    admin: 'Administration',
     myTickets: 'My tickets',
     newTicket: 'New ticket',
     queue: 'General queue',

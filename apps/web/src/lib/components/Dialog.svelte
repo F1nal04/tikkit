@@ -34,7 +34,7 @@
   onclose={() => (open = false)}
   onclick={(event) => event.target === dialog && (open = false)}
 >
-  <h2 id="{id}-title">{title}</h2>
+  <h2 id="{id}-title" class="mt-0 text-lg">{title}</h2>
   {@render children()}
-  {#if actions}<div class="actions">{@render actions()}</div>{/if}
+  {#if actions}<div class="mt-6 flex flex-wrap justify-end gap-2">{@render actions()}</div>{/if}
 </dialog>

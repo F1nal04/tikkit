@@ -36,13 +36,13 @@
 <h1>{t.recoveryTitle}</h1>
 {#if sent}
   <Alert kind="success">{t.recoverySent}</Alert>
-  <p><a href="/login">{t.signIn}</a></p>
+  <p class="text-muted-foreground mt-6 mb-0 text-center text-sm"><a href="/login" class="text-muted-foreground hover:text-foreground">{t.signIn}</a></p>
 {:else}
-  <p>{t.recoveryIntro}</p>
-  <form onsubmit={submit} novalidate>
+  <p class="text-muted-foreground">{t.recoveryIntro}</p>
+  <form onsubmit={submit} novalidate class="mt-6">
     {#if error}<ErrorSummary title={errorText(t, error)} />{/if}
     <Field label={t.username} name="username" autocomplete="username" required bind:value={username} />
-    <button type="submit" disabled={busy}>{t.recoverySubmit}</button>
+    <button type="submit" disabled={busy} class="mt-2 w-full">{t.recoverySubmit}</button>
   </form>
-  <p><a href="/login">{t.backToSignIn}</a></p>
+  <p class="text-muted-foreground mt-6 mb-0 text-center text-sm"><a href="/login" class="text-muted-foreground hover:text-foreground">{t.backToSignIn}</a></p>
 {/if}

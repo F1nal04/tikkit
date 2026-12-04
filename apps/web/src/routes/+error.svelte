@@ -7,4 +7,7 @@
   const locale = $derived(page.data.locale ?? 'en')
 </script>
 
-<ErrorView status={page.status} {locale} />
+<!-- The description reads muted; the way home sits below it, quiet. -->
+<div class="[&>p:first-of-type]:text-muted-foreground [&>p:last-of-type]:mt-6 [&>p:last-of-type]:text-sm">
+  <ErrorView status={page.status} {locale} />
+</div>

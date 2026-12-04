@@ -57,3 +57,24 @@ export function activeHref(path: string) {
     .map(({ href }) => href)
     .sort((a, b) => b.length - a.length)[0]
 }
+
+/**
+ * The header's links: everything outside administration, plus one entry that opens it.
+ * Admin pages list the full administration menu beside the page (`adminNav`).
+ */
+export function mainNavFor(role: Role) {
+  const items = navFor(role).flatMap((group) => group.items)
+  const admin = items.find((item) => item.section === 'admin')
+  return [...items.filter((item) => item.section !== 'admin'), ...(admin ? [{ ...admin, key: 'admin' as const }] : [])]
+}
+
+/** The administration menu, shown beside every page under `/admin`. Empty for other roles and paths. */
+export function adminNav(role: Role, path: string) {
+  return under(decodeURI(path), '/admin') ? NAV.filter((item) => item.section === 'admin' && canAccess(role, item.href)) : []
+}
+
+/** The header entry to mark: the active page, or the administration entry anywhere under `/admin`. */
+export function activeMainHref(path: string) {
+  const href = activeHref(path)
+  return href && under(href, '/admin') ? '/admin' : href
+}

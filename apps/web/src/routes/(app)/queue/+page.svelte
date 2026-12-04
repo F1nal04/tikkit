@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { NativeSelect } from '#lib/components/ui/native-select/index.ts'
   import { invalidateAll } from '$app/navigation'
   import { ApiError } from '@tikkit/api-client'
   import { onMount, tick } from 'svelte'
@@ -7,6 +8,8 @@
   import Alert from '#lib/components/Alert.svelte'
   import ErrorSummary from '#lib/components/ErrorSummary.svelte'
   import Field from '#lib/components/Field.svelte'
+  import { Input } from '#lib/components/ui/input/index.ts'
+  import { Label } from '#lib/components/ui/label/index.ts'
   import StatusBadge from '#lib/components/StatusBadge.svelte'
   import Table from '#lib/components/Table.svelte'
   import { errorText, fieldText, messages } from '#lib/i18n.ts'
@@ -207,100 +210,112 @@
   <Alert>{errorText(t, { code: 'unavailable' })}</Alert>
   <p><button type="button" onclick={retry} disabled={retrying}>{q.retry}</button></p>
 {:else}
-  <form method="get" class="filters" aria-label={q.filters}>
+  <form method="get" class="filters gap-x-3 gap-y-2" aria-label={q.filters}>
     {#if data.searchError}
-      <ErrorSummary title={q.search} items={[{ id: 'q', label: q.search, text: fieldText(t, data.searchError) ?? '' }]} />
+      <div class="basis-full">
+        <ErrorSummary title={q.search} items={[{ id: 'q', label: q.search, text: fieldText(t, data.searchError) ?? '' }]} />
+      </div>
     {/if}
     <input type="hidden" name="view" value={params.view} />
-    <Field
-      label={q.search}
-      name="q"
-      type="search"
-      value={params.q}
-      hint={q.searchHint}
-      error={data.searchError ? fieldText(t, data.searchError) : undefined}
-    />
-    <div class="field">
+    <div class="field grow-[2] basis-64">
+      <Label for="q">{q.search}</Label>
+      <Input
+        id="q"
+        name="q"
+        type="search"
+        value={params.q}
+        aria-invalid={!!data.searchError}
+        aria-describedby={['q-hint', data.searchError && 'q-error'].filter(Boolean).join(' ')}
+        class="h-10"
+      />
+      {#if data.searchError}<span id="q-error" class="error">{fieldText(t, data.searchError)}</span>{/if}
+    </div>
+    <div class="field basis-36">
       <label for="status">{q.status}</label>
-      <select id="status" name="status" value={params.status}>
+      <span class="select-wrap"><select id="status" name="status" value={params.status}>
         <option value="">{q.openWork}</option>
         {#each FILTER_STATUSES as s (s)}<option value={s}>{t.statuses[s]}</option>{/each}
-      </select>
+      </select></span>
     </div>
-    <div class="field">
+    <div class="field basis-36">
       <label for="category_id">{q.category}</label>
-      <select id="category_id" name="category_id" value={params.category_id}>
+      <span class="select-wrap"><select id="category_id" name="category_id" value={params.category_id}>
         <option value="">{q.anyCategory}</option>
         {#each data.catalog!.categories as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
-      </select>
+      </select></span>
     </div>
-    <div class="field">
+    <div class="field basis-36">
       <label for="priority_id">{q.priority}</label>
-      <select id="priority_id" name="priority_id" value={params.priority_id}>
+      <span class="select-wrap"><select id="priority_id" name="priority_id" value={params.priority_id}>
         <option value="">{q.anyPriority}</option>
         {#each data.catalog!.priorities as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
-      </select>
+      </select></span>
     </div>
-    <div class="field">
+    <div class="field basis-36">
       <label for="sort">{q.sort}</label>
-      <select id="sort" name="sort" value={params.sort}>
+      <span class="select-wrap"><select id="sort" name="sort" value={params.sort}>
         {#each SORTS as s (s)}<option value={s}>{q.sorts[s]}</option>{/each}
-      </select>
+      </select></span>
     </div>
-    <label class="check">
+    <label class="check whitespace-nowrap">
       <input type="checkbox" name="unassigned" value="true" checked={params.unassigned} />
       {q.unassignedOnly}
     </label>
-    <div class="actions">
+    <div class="actions flex-nowrap">
       <button type="submit">{q.apply}</button>
       <a class="button secondary" href={queueHref({ view: params.view })}>{q.clear}</a>
     </div>
+    <p id="q-hint" class="hint m-0 basis-full">{q.searchHint}</p>
   </form>
 
-  <section aria-labelledby="saved-views">
-    <h2 id="saved-views">{q.savedViews}</h2>
-    {#if data.views?.length}
-      <ul class="saved-views">
-        {#each data.views as view (view.id)}
-          <li>
-            <a href={savedViewHref(view)}>{view.name}</a>
-            <button type="button" class="secondary" onclick={() => deleteView(view.id)}>
-              <span aria-hidden="true">×</span><span class="sr-only">{q.deleteView.replace('{name}', view.name)}</span>
-            </button>
-            {#if view.stale.length}<p class="hint">{staleText(view.stale)}</p>{/if}
-          </li>
-        {/each}
-      </ul>
-    {/if}
-    <form class="filters" onsubmit={saveView} aria-label={q.saveView}>
-      {#if viewNameError}
-        <ErrorSummary title={t.errors.validation_failed} items={[{ id: 'view_name', label: q.viewName, text: viewNameError }]} />
-      {:else if viewError}
-        <ErrorSummary title={errorText(t, viewError)} />
+  <section aria-labelledby="saved-views" class="mt-6 mb-4 flex flex-wrap items-start justify-between gap-x-6 gap-y-3 border-t pt-4">
+    <div class="min-w-0 flex-1 basis-72">
+      <h2 id="saved-views" class="mt-0 mb-0 text-sm font-medium">{q.savedViews}</h2>
+      {#if data.views?.length}
+        <ul class="saved-views mb-0">
+          {#each data.views as view (view.id)}
+            <li class="text-sm">
+              <a href={savedViewHref(view)}>{view.name}</a>
+              <button type="button" class="secondary" onclick={() => deleteView(view.id)}>
+                <span aria-hidden="true">×</span><span class="sr-only">{q.deleteView.replace('{name}', view.name)}</span>
+              </button>
+              {#if view.stale.length}<p class="hint">{staleText(view.stale)}</p>{/if}
+            </li>
+          {/each}
+        </ul>
       {/if}
-      <Field label={q.viewName} name="view_name" bind:value={viewName} error={viewNameError} required />
-      <div class="actions"><button type="submit" disabled={saving}>{q.save}</button></div>
+    </div>
+    <form class="flex w-full flex-wrap items-end gap-2 sm:w-auto" onsubmit={saveView} aria-label={q.saveView}>
+      {#if viewNameError}
+        <div class="basis-full">
+          <ErrorSummary title={t.errors.validation_failed} items={[{ id: 'view_name', label: q.viewName, text: viewNameError }]} />
+        </div>
+      {:else if viewError}
+        <div class="basis-full"><ErrorSummary title={errorText(t, viewError)} /></div>
+      {/if}
+      <div class="w-full min-w-0 sm:w-56"><Field label={q.viewName} name="view_name" bind:value={viewName} error={viewNameError} required /></div>
+      <button type="submit" class="secondary" disabled={saving}>{q.save}</button>
     </form>
-    {#if viewSaved}<Alert kind="success">{q.viewSaved}</Alert>{/if}
+    {#if viewSaved}<div class="basis-full"><Alert kind="success">{q.viewSaved}</Alert></div>{/if}
   </section>
 
   {#if chosen.length}
-    <form class="filters bulk" onsubmit={applyBulk} aria-label={q.bulk}>
-      {#if bulkError}<ErrorSummary title={errorText(t, bulkError)} />{/if}
-      <p class="count-selected">{q.selected.replace('{count}', String(chosen.length))}</p>
-      <div class="field">
+    <form class="filters bulk mb-3 gap-x-3 gap-y-2 border bg-muted/40 px-4 py-3" onsubmit={applyBulk} aria-label={q.bulk}>
+      {#if bulkError}<div class="basis-full"><ErrorSummary title={errorText(t, bulkError)} /></div>{/if}
+      <p class="count-selected min-h-10 grow-0 basis-auto content-center text-sm">{q.selected.replace('{count}', String(chosen.length))}</p>
+      <div class="field basis-44 grow-0">
         <label for="bulk-action">{q.bulkAction}</label>
-        <select id="bulk-action" bind:value={action} onchange={() => (target = '')}>
+        <NativeSelect class="h-10" id="bulk-action" bind:value={action} onchange={() => (target = '')}>
           {#each actions as a (a)}<option value={a}>{q.bulkActions[a]}</option>{/each}
-        </select>
+        </NativeSelect>
       </div>
       {#if needsTarget(action)}
-        <div class="field">
+        <div class="field basis-44 grow-0">
           <label for="bulk-target">{targetLabel}</label>
-          <select id="bulk-target" bind:value={target} required>
+          <NativeSelect class="h-10" id="bulk-target" bind:value={target} required>
             <option value="">{q.chooseTarget}</option>
             {#each targets as option (option.id)}<option value={option.id}>{option.name}</option>{/each}
-          </select>
+          </NativeSelect>
         </div>
       {/if}
       <div class="actions"><button type="submit" disabled={applying}>{q.applyBulk}</button></div>

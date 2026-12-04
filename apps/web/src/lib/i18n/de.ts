@@ -210,9 +210,12 @@ export default {
   dialogClosed: 'Dialog geschlossen.',
   menu: 'Menü',
   mainNavigation: 'Hauptnavigation',
+  adminNavigation: 'Administrationsmenü',
+  accountMenu: 'Kontomenü',
   account: 'Konto',
   navSections: { portal: 'Meine Anliegen', workspace: 'Helpdesk', admin: 'Administration' },
   nav: {
+    admin: 'Administration',
     myTickets: 'Meine Tickets',
     newTicket: 'Neues Ticket',
     queue: 'Allgemeine Warteschlange',

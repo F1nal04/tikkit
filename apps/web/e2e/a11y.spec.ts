@@ -3,7 +3,7 @@ import { join, relative } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, type Page, test } from '@playwright/test'
 import { WEB } from '../playwright.config'
-import { proxyApi, signIn } from './support'
+import { proxyApi, signIn, openAccountMenu } from './support'
 
 /**
  * WCAG 2.2 A/AA tags axe-core implements. `wcag22aa` is the 2.2 AA rule (target size);
@@ -223,10 +223,7 @@ async function signInAs(page: Page, username: string, lang: Lang) {
 }
 
 async function signOut(page: Page) {
-  const menu = page.getByRole('button', { name: /^(Menu|Menü)$/ })
-  if (await menu.isVisible()) {
-    if ((await menu.getAttribute('aria-expanded')) !== 'true') await menu.click()
-  }
+  await openAccountMenu(page)
   await page.getByRole('button', { name: /^(Sign out|Abmelden)$/ }).click()
   await expect(page).toHaveURL(/\/login/)
 }

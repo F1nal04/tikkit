@@ -3,6 +3,8 @@
   import type { Account, Language } from '@tikkit/api-client'
   import { api } from '#lib/api.ts'
   import { errorText, messages } from '#lib/i18n.ts'
+  import { Label } from '#lib/components/ui/label/index.ts'
+  import { NativeSelect, NativeSelectOption } from '#lib/components/ui/native-select/index.ts'
   import Alert from './Alert.svelte'
 
   let { locale, user }: { locale: Language; user: Account | null } = $props()
@@ -36,10 +38,10 @@
 </script>
 
 <div class="field">
-  <label for="ui-language">{t.language}</label>
-  <select id="ui-language" value={locale} onchange={change} disabled={busy}>
-    <option value="en">{t.languages.en}</option>
-    <option value="de">{t.languages.de}</option>
-  </select>
+  <Label for="ui-language">{t.language}</Label>
+  <NativeSelect id="ui-language" value={locale} onchange={change} disabled={busy} class="h-10">
+    <NativeSelectOption value="en">{t.languages.en}</NativeSelectOption>
+    <NativeSelectOption value="de">{t.languages.de}</NativeSelectOption>
+  </NativeSelect>
 </div>
 {#if error}<Alert>{errorText(t, error)}</Alert>{/if}

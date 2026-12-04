@@ -1,5 +1,5 @@
 <script lang="ts">
-  import '../styles.css'
+  import '../app.css'
   import { afterNavigate, goto } from '$app/navigation'
   import { navigating, page } from '$app/state'
   import Alert from '#lib/components/Alert.svelte'

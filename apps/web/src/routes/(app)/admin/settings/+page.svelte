@@ -47,8 +47,8 @@
 <svelte:head><title>{t.settingsTitle}</title></svelte:head>
 
 <h1>{t.settingsTitle}</h1>
-{#if saved}<Alert kind="success">{t.saved}</Alert>{/if}
-<form onsubmit={save} novalidate aria-busy={busy}>
+{#if saved}<div class="mt-4 max-w-2xl"><Alert kind="success">{t.saved}</Alert></div>{/if}
+<form onsubmit={save} novalidate aria-busy={busy} class="bg-card mt-6 rounded-xl border p-5 shadow-xs sm:p-6 max-w-2xl">
   {#if error}
     <ErrorSummary
       title={errorText(t, error)}
@@ -77,9 +77,9 @@
   />
   <fieldset>
     <legend>{t.ticketPolicies}</legend>
-    <div class="policies">
+    <div class="grid gap-3">
       <label class="check"><input type="checkbox" bind:checked={form.allow_reopening} />{t.allowReopening}</label>
-      <p class="hint">{t.reopeningHint}</p>
+      <p class="hint -mt-1 mb-1">{t.reopeningHint}</p>
       <Field
         name="requester_cancellation_policy"
         label={t.cancellationPolicy}
@@ -99,14 +99,9 @@
         error={fieldText(t, fields.resolution_confirmation_hours?.[0])}
       />
       <label class="check"><input type="checkbox" bind:checked={form.allow_requester_ai_skip} />{t.allowAiSkip}</label>
-      <p class="hint">{t.aiSkipHint}</p>
+      <p class="hint -mt-1 mb-0">{t.aiSkipHint}</p>
     </div>
   </fieldset>
   <div class="actions"><button type="submit" disabled={busy}>{busy ? t.saving : t.save}</button></div>
 </form>
 
-<style>
-  .policies { display: grid; gap: 0.75rem; }
-  p { margin: 0; }
-  form { max-width: 42rem; }
-</style>

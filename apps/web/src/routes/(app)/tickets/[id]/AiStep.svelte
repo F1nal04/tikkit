@@ -86,15 +86,15 @@
   {#if ai?.suggestion}
     {#if ai.language !== locale}<p class="hint">{a.asGenerated.replace('{language}', t.languages[ai.language])}</p>{/if}
     <!-- Untrusted model output: text nodes only, never HTML, markdown, or links. -->
-    <div class="suggestion" data-testid="ai-suggestion" lang={ai.language}>
-      <p class="prose">{ai.suggestion.explanation}</p>
-      {#if ai.suggestion.steps.length}<ol>{#each ai.suggestion.steps as step, n (n)}<li class="prose">{step}</li>{/each}</ol>{/if}
+    <div class="suggestion bg-muted/50 my-3 rounded-lg border px-4 py-3" data-testid="ai-suggestion" lang={ai.language}>
+      <p class="prose mt-0">{ai.suggestion.explanation}</p>
+      {#if ai.suggestion.steps.length}<ol class="mb-0 grid gap-1 ps-6">{#each ai.suggestion.steps as step, n (n)}<li class="prose">{step}</li>{/each}</ol>{/if}
     </div>
   {/if}
 {/snippet}
 
 {#if view.kind !== 'none'}
-  <section class="ai-step" aria-labelledby="ai-step-title" aria-busy={view.kind === 'processing' || busy ? true : undefined} data-ai-step={view.kind} bind:this={section}>
+  <section class="ai-step bg-card rounded-xl border p-5 shadow-xs sm:p-6" aria-labelledby="ai-step-title" aria-busy={view.kind === 'processing' || busy ? true : undefined} data-ai-step={view.kind} bind:this={section}>
     <p class="sr-only" role="status" data-testid="ai-announcement">{announcement}</p>
     {#if failure}
       <Alert>
@@ -105,66 +105,50 @@
     {/if}
 
     {#if view.kind === 'processing'}
-      <h2 id="ai-step-title" tabindex="-1" bind:this={heading}>{a.processingTitle}</h2>
-      <p class="waiting" role="status"><span class="spinner" aria-hidden="true"></span>{a.processingStatus}</p>
+      <h2 class="mt-0 [overflow-wrap:anywhere]" id="ai-step-title" tabindex="-1" bind:this={heading}>{a.processingTitle}</h2>
+      <p class="waiting font-medium text-foreground" role="status"><span class="spinner" aria-hidden="true"></span>{a.processingStatus}</p>
       <p>{a.processingText.replace('{reference}', reference)}</p>
       <p class="hint">{a.processingWait}</p>
       {#if policy?.requester_skip_allowed}
-        <div class="actions"><button type="button" class="secondary" disabled={busy || disabled} aria-describedby="ai-skip-hint" onclick={() => decide('skip_ai')}>{a.skip}</button></div>
+        <div class="actions mt-4"><button type="button" class="secondary w-full sm:w-auto sm:min-w-40" disabled={busy || disabled} aria-describedby="ai-skip-hint" onclick={() => decide('skip_ai')}>{a.skip}</button></div>
         <p class="hint" id="ai-skip-hint">{a.skipHint}</p>
       {:else}
         <p class="hint">{a.noSkip}</p>
       {/if}
     {:else if view.kind === 'suggestion'}
-      <h2 id="ai-step-title" tabindex="-1" bind:this={heading}>{a.suggestionTitle}</h2>
+      <h2 class="mt-0 [overflow-wrap:anywhere]" id="ai-step-title" tabindex="-1" bind:this={heading}>{a.suggestionTitle}</h2>
       <p>{a.suggestionIntro}</p>
       {@render suggestionText()}
-      <h3 id="ai-decision-title">{a.question}</h3>
+      <h3 class="mt-5" id="ai-decision-title">{a.question}</h3>
       <div class="actions" role="group" aria-labelledby="ai-decision-title">
-        <button type="button" disabled={busy || disabled} aria-describedby="ai-solved-hint" onclick={() => decide('ai_solved')}>{a.solved}</button>
-        <button type="button" class="secondary" disabled={busy || disabled} aria-describedby="ai-help-hint" onclick={() => decide('ai_not_solved')}>{a.needHelp}</button>
+        <button type="button" class="w-full sm:w-auto sm:min-w-40" disabled={busy || disabled} aria-describedby="ai-solved-hint" onclick={() => decide('ai_solved')}>{a.solved}</button>
+        <button type="button" class="secondary w-full sm:w-auto sm:min-w-40" disabled={busy || disabled} aria-describedby="ai-help-hint" onclick={() => decide('ai_not_solved')}>{a.needHelp}</button>
       </div>
-      {#if busy}<p class="waiting" role="status"><span class="spinner" aria-hidden="true"></span>{a.sending}</p>{/if}
+      {#if busy}<p class="waiting font-medium text-foreground" role="status"><span class="spinner" aria-hidden="true"></span>{a.sending}</p>{/if}
       <p class="hint" id="ai-solved-hint">{a.solvedHint}</p>
       <p class="hint" id="ai-help-hint">{a.needHelpHint}</p>
       <p class="hint">{a.noRush}</p>
     {:else if view.kind === 'handoff'}
-      <h2 id="ai-step-title" tabindex="-1" bind:this={heading}>{a.handoffTitle}</h2>
+      <h2 class="mt-0 [overflow-wrap:anywhere]" id="ai-step-title" tabindex="-1" bind:this={heading}>{a.handoffTitle}</h2>
       <p data-handoff-reason={view.reason}>{a.handoff[view.reason]}</p>
       <p>{a.handoffKept.replace('{reference}', reference)}</p>
       {#if ai?.suggestion && view.reason === 'not_solved'}
-        <h3>{a.tried}</h3>
+        <h3 class="mt-5">{a.tried}</h3>
         {@render suggestionText()}
       {/if}
     {:else if view.kind === 'solved'}
-      <h2 id="ai-step-title" tabindex="-1" bind:this={heading}>{a.solvedTitle}</h2>
+      <h2 class="mt-0 [overflow-wrap:anywhere]" id="ai-step-title" tabindex="-1" bind:this={heading}>{a.solvedTitle}</h2>
       <p>{t.history.aiFinal}</p>
       {#if ai?.decided_at}<p>{a.solvedAt} <time datetime={ai.decided_at}>{when(ai.decided_at)}</time></p>{/if}
       <p>{a.solvedNext} <a href="/tickets/new">{t.history.create}</a></p>
       {#if ai?.suggestion}
-        <h3>{t.history.aiSolution}</h3>
+        <h3 class="mt-5">{t.history.aiSolution}</h3>
         {@render suggestionText()}
       {/if}
     {:else}
-      <h2 id="ai-step-title" tabindex="-1" bind:this={heading}>{a.title}</h2>
+      <h2 class="mt-0 [overflow-wrap:anywhere]" id="ai-step-title" tabindex="-1" bind:this={heading}>{a.title}</h2>
       <p>{a.cancelled}</p>
     {/if}
   </section>
 {/if}
 
-<style>
-  .ai-step { margin: 1rem 0 1.5rem; padding: 1rem; border: 1px solid var(--line); border-left: 0.375rem solid var(--accent); border-radius: 0.375rem; background: var(--surface); }
-  .ai-step[data-ai-step='handoff'], .ai-step[data-ai-step='solved'] { border-left-color: var(--ok); }
-  h2 { margin-top: 0; overflow-wrap: anywhere; }
-  h3 { font-size: 1rem; margin: 1rem 0 0.5rem; }
-  .waiting { display: flex; gap: 0.5rem; align-items: center; font-weight: 600; }
-  .waiting .spinner { flex: none; }
-  .suggestion { padding: 0.75rem 1rem; border: 1px solid var(--line); border-radius: 0.375rem; }
-  .suggestion ol { margin: 0.5rem 0 0; padding-left: 1.5rem; }
-  .suggestion li { margin: 0.25rem 0; }
-  .prose { white-space: pre-wrap; overflow-wrap: anywhere; }
-  .actions button { min-width: 10rem; }
-  @media (max-width: 40rem) {
-    .actions button { width: 100%; }
-  }
-</style>

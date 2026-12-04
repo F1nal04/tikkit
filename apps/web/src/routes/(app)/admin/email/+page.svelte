@@ -4,6 +4,7 @@
   import Alert from '#lib/components/Alert.svelte'
   import ErrorSummary from '#lib/components/ErrorSummary.svelte'
   import Field from '#lib/components/Field.svelte'
+  import { Button } from '#lib/components/ui/button/index.ts'
   import { fieldItems, focusFormErrors } from '#lib/a11y.ts'
   import { errorText, fieldText, messages } from '#lib/i18n.ts'
   import type { PageProps } from './$types'
@@ -95,12 +96,14 @@
 <svelte:head><title>{t.emailSettingsTitle}</title></svelte:head>
 
 <h1>{t.emailSettingsTitle}</h1>
-<p>{t.emailSettingsIntro}</p>
-{#if error && errorOn === 'remove'}<ErrorSummary title={errorText(t, error)} />{/if}
-{#if notice}<Alert kind="success">{notice}</Alert>{/if}
-{#if !connection}<Alert kind="info">{t.smtpNotConfigured}</Alert>{/if}
+<p class="text-muted-foreground">{t.emailSettingsIntro}</p>
+<div class="grid max-w-2xl gap-3 has-[*]:mt-4">
+  {#if error && errorOn === 'remove'}<ErrorSummary title={errorText(t, error)} />{/if}
+  {#if notice}<Alert kind="success">{notice}</Alert>{/if}
+  {#if !connection}<Alert kind="info">{t.smtpNotConfigured}</Alert>{/if}
+</div>
 
-<form onsubmit={save} novalidate aria-busy={busy}>
+<form onsubmit={save} novalidate aria-busy={busy} class="bg-card mt-6 max-w-2xl rounded-xl border p-5 shadow-xs sm:p-6">
   {#if error && errorOn === 'save'}
     <ErrorSummary
       title={errorText(t, error)}
@@ -144,32 +147,31 @@
     error={fieldText(t, fields.password?.[0])}
   />
   <label class="check"><input name="enabled" type="checkbox" bind:checked={enabled} />{t.smtpEnabled}</label>
-  <p class="hint">{t.smtpEnabledHint}</p>
+  <p class="hint -mt-2 mb-0">{t.smtpEnabledHint}</p>
   <div class="actions"><button type="submit" disabled={busy}>{busy ? t.saving : t.save}</button></div>
 </form>
 
 {#if connection}
   {#if problem(connection.last_delivery_error)}
-    <Alert>{t.smtpLastError}: {problem(connection.last_delivery_error)}</Alert>
+    <div class="mt-6 max-w-2xl"><Alert>{t.smtpLastError}: {problem(connection.last_delivery_error)}</Alert></div>
   {/if}
-  {#if connection.last_test_at}
-    <p>
-      {#if connection.last_test_error}{t.smtpLastTestFailed} {problem(connection.last_test_error) ?? ''}{:else}{t.smtpLastTestOk}{/if}
-    </p>
-  {/if}
-
-  <h2>{t.smtpTest}</h2>
-  <form onsubmit={sendTest} novalidate aria-busy={busy}>
-    {#if error && errorOn === 'test'}
-      <ErrorSummary title={errorText(t, error)} items={fieldItems(fields, { to: t.smtpTestTo }, (code) => fieldText(t, code))} />
+  <section class="bg-card mt-6 max-w-2xl rounded-xl border p-5 shadow-xs sm:p-6">
+    <h2 class="mt-0">{t.smtpTest}</h2>
+    {#if connection.last_test_at}
+      <p class="text-muted-foreground mt-0 mb-4">
+        {#if connection.last_test_error}{t.smtpLastTestFailed} {problem(connection.last_test_error) ?? ''}{:else}{t.smtpLastTestOk}{/if}
+      </p>
     {/if}
-    <Field name="to" type="email" label={t.smtpTestTo} bind:value={testTo} hint={t.smtpTestHint} error={fieldText(t, fields.to?.[0])} />
-    <div class="actions"><button type="submit" disabled={busy}>{t.smtpTest}</button></div>
-  </form>
-  <div class="actions"><button type="button" onclick={remove} disabled={busy}>{t.smtpRemove}</button></div>
+    <form onsubmit={sendTest} novalidate aria-busy={busy}>
+      {#if error && errorOn === 'test'}
+        <ErrorSummary title={errorText(t, error)} items={fieldItems(fields, { to: t.smtpTestTo }, (code) => fieldText(t, code))} />
+      {/if}
+      <Field name="to" type="email" label={t.smtpTestTo} bind:value={testTo} hint={t.smtpTestHint} error={fieldText(t, fields.to?.[0])} />
+      <div class="actions"><button type="submit" disabled={busy}>{t.smtpTest}</button></div>
+    </form>
+  </section>
+  <div class="actions mt-6">
+    <Button variant="destructive" class="h-10" onclick={remove} disabled={busy}>{t.smtpRemove}</Button>
+  </div>
 {/if}
 
-<style>
-  form { max-width: 42rem; }
-  p { margin: 0; }
-</style>

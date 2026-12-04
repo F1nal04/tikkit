@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { PASSWORD, proxyApi, signIn } from './support'
+import { openAccountMenu, PASSWORD, proxyApi, signIn, signOut } from './support'
 
 // Runs at desktop and phone size. On a phone the navigation sits behind the Menu button.
 async function openMenu(page: Page) {
@@ -13,8 +13,10 @@ test('a requester signs in and sees only requester navigation', async ({ page })
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('My tickets')
   await openMenu(page)
   await expect(navLinks(page)).toHaveText(['My tickets', 'New ticket'])
+  await openAccountMenu(page)
   await expect(page.getByText('Signed in as')).toContainText('requester')
   await expect(page.getByText('Role:')).toContainText('User')
+  await page.keyboard.press('Escape')
   await page.getByRole('link', { name: 'New ticket' }).click()
   await expect(page).toHaveURL('/tickets/new')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('New ticket')
@@ -24,7 +26,9 @@ test('Operator and Specialist share the help-desk workspace', async ({ page }) =
   await signIn(page, 'specialist')
   await openMenu(page)
   await expect(navLinks(page)).toHaveText(['My tickets', 'New ticket', 'General queue'])
+  await openAccountMenu(page)
   await expect(page.getByText('Role:')).toContainText('Specialist')
+  await page.keyboard.press('Escape')
   await page.getByRole('link', { name: 'General queue' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('General queue')
   await openMenu(page)
@@ -35,7 +39,7 @@ test('a Team Lead gets team tools, an Admin gets administration', async ({ page 
   await signIn(page, 'lead')
   await openMenu(page)
   await expect(navLinks(page)).toHaveText(['My tickets', 'New ticket', 'General queue', 'My team'])
-  await page.getByRole('button', { name: 'Sign out' }).click()
+  await signOut(page)
   await expect(page).toHaveURL('/login')
 
   await page.getByLabel('Username').fill('admin')
@@ -43,8 +47,11 @@ test('a Team Lead gets team tools, an Admin gets administration', async ({ page 
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page).not.toHaveURL(/\/login/)
   await openMenu(page)
-  await expect(navLinks(page)).toHaveText(['My tickets', 'New ticket', 'General queue', 'Overview', 'Submissions', 'Reports', 'Audit log', 'Data retention', 'Accounts', 'Teams', 'Organization settings', 'Outbound email', 'AI assistance', 'Ticket catalog'])
-  await page.getByRole('link', { name: 'Accounts' }).click()
+  await expect(navLinks(page)).toHaveText(['My tickets', 'New ticket', 'General queue', 'Administration'])
+  await page.getByRole('link', { name: 'Administration' }).click()
+  const admin = page.getByRole('navigation', { name: 'Administration menu' })
+  await expect(admin.getByRole('link')).toHaveText(['Overview', 'Submissions', 'Reports', 'Audit log', 'Data retention', 'Accounts', 'Teams', 'Organization settings', 'Outbound email', 'AI assistance', 'Ticket catalog'])
+  await admin.getByRole('link', { name: 'Accounts' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Accounts')
   await expect(page.getByRole('article', { name: 'operator', exact: true })).toBeVisible()
 })
@@ -70,8 +77,7 @@ test('denied pages fail safely inside the shell without leaking content', async 
 
 test('signing in returns to the page that was asked for', async ({ page }) => {
   await signIn(page, 'operator')
-  await openMenu(page)
-  await page.getByRole('button', { name: 'Sign out' }).click()
+  await signOut(page)
   await expect(page).toHaveURL('/login')
   await page.goto('/queue')
   await expect(page).toHaveURL('/login?next=%2Fqueue')
@@ -94,7 +100,7 @@ test('language can be chosen before sign-in without losing typed input, and pers
   await page.getByRole('button', { name: 'Anmelden' }).click()
   // The account's own preference (English until changed) applies once signed in.
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('My tickets')
-  await openMenu(page)
+  await openAccountMenu(page)
   await page.getByLabel('Language').selectOption('de')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Meine Tickets')
   await expect(page.getByText('Rolle:')).toContainText('Administrator')
@@ -134,7 +140,7 @@ test('language changes after session expiry keep unsent input on the page', asyn
   await page.goto('/profile')
   await page.getByLabel('Email', { exact: true }).fill('unsent@example.com')
   await page.evaluate(() => fetch('/api/test/expire', { method: 'POST' }))
-  await openMenu(page)
+  await openAccountMenu(page)
   await page.getByLabel('Language', { exact: true }).first().selectOption('de')
   await expect(page.getByRole('alert').first()).toContainText('Your session has expired.')
   await expect(page).toHaveURL('/profile')
@@ -149,7 +155,7 @@ test('a failed logout reports the failure and keeps unsent input', async ({ page
     status: 503, contentType: 'application/json',
     body: JSON.stringify({ error: { code: 'unavailable' }, request_id: 'r' }),
   }))
-  await openMenu(page)
+  await openAccountMenu(page)
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page.getByRole('alert')).toContainText('The service is unavailable.')
   await expect(page).toHaveURL('/profile')

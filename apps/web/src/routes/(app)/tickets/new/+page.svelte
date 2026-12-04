@@ -390,20 +390,21 @@
 <svelte:head><title>{t.newTicketTitle}</title></svelte:head>
 <svelte:window onbeforeunload={(e) => (json !== lastSaved || saveState === 'saving') && !receipt && e.preventDefault()} />
 
+<div class="max-w-3xl">
 <h1>{t.newTicketTitle}</h1>
 
 {#if receipt}
   <Alert kind="success">
-    <h2 tabindex="-1" bind:this={receiptHeading}>{f.sentTitle}</h2>
+    <h2 class="mt-0 text-base" tabindex="-1" bind:this={receiptHeading}>{f.sentTitle}</h2>
     <p>{f.sentText.replace('{reference}', `#${receipt.reference}`)}</p>
     <p>{f.received[receipt.status as keyof typeof f.received] ?? f.received.queued}</p>
     {#if receipt.noAi}<p>{receipt.noAi === 'exempt' ? f.receiptExempt : f.receiptSkipped}</p>{/if}
     <p><StatusBadge status={receipt.status} label={t.statuses[receipt.status]} /></p>
-    <dl>
-      <dt>{f.receiptCategory}</dt>
-      <dd>{receipt.category}</dd>
-      <dt>{f.receiptPriority}</dt>
-      <dd>{receipt.priority}</dd>
+    <dl class="facts my-2">
+      <div><dt>{f.receiptCategory}</dt>
+      <dd>{receipt.category}</dd></div>
+      <div><dt>{f.receiptPriority}</dt>
+      <dd>{receipt.priority}</dd></div>
     </dl>
     <p><a href="/tickets/{receipt.id}">{f.openTicket}</a></p>
   </Alert>
@@ -411,18 +412,18 @@
 {:else if !available}
   <EmptyState title={t.newTicketEmpty}>{f.unavailable}</EmptyState>
 {:else}
-  <p>{f.intro}</p>
-  <p class="who">{f.submittingAs} <strong>{data.user?.display_name}</strong> (<span>{data.user?.username}</span>)</p>
+  <p class="text-muted-foreground">{f.intro}</p>
+  <p class="who text-muted-foreground">{f.submittingAs} <strong class="text-foreground font-medium">{data.user?.display_name}</strong> (<span>{data.user?.username}</span>)</p>
 
   {#if drafts.some((d) => d.id !== draft?.id)}
-    <section aria-labelledby="drafts-title" class="drafts">
-      <h2 id="drafts-title">{f.drafts}</h2>
+    <section aria-labelledby="drafts-title" class="drafts bg-card mt-6 rounded-xl border p-5 shadow-xs sm:p-6">
+      <h2 class="mt-0" id="drafts-title">{f.drafts}</h2>
       <p class="hint">{f.draftsHint}</p>
-      <ul>
+      <ul class="mb-0 grid list-none gap-0 divide-y p-0">
         {#each drafts.filter((d) => d.id !== draft?.id) as saved (saved.id)}
-          <li>
-            <span class="draft-title">{saved.intake.subject?.trim() || f.noSubject}</span>
-            <span class="hint">{f.lastSaved} <time datetime={saved.updated_at}>{new Intl.DateTimeFormat(data.locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(saved.updated_at))}</time></span>
+          <li class="flex flex-wrap items-center gap-2 py-3 last:pb-0">
+            <span class="draft-title min-w-0 basis-full font-medium [overflow-wrap:anywhere] sm:flex-1 sm:basis-auto">{saved.intake.subject?.trim() || f.noSubject}</span>
+            <span class="hint me-auto">{f.lastSaved} <time datetime={saved.updated_at}>{new Intl.DateTimeFormat(data.locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(saved.updated_at))}</time></span>
             <button type="button" class="secondary" onclick={() => resume(saved.id)} aria-label="{f.resume}: {saved.intake.subject?.trim() || f.noSubject}">{f.resume}</button>
             <button type="button" class="secondary" onclick={() => askDiscard(saved)} aria-label="{f.discard}: {saved.intake.subject?.trim() || f.noSubject}">{f.discard}</button>
           </li>
@@ -450,9 +451,10 @@
       </ul>
     </Alert>
   {/if}
+  <section class="bg-card mt-6 rounded-xl border p-5 shadow-xs sm:p-6">
   <form novalidate onsubmit={submit} aria-busy={submitting}>
     {#if summaryTitle}<ErrorSummary title={summaryTitle} items={summaryItems} />{/if}
-    <p class="form-state">
+    <p class="form-state text-muted-foreground my-0 flex flex-wrap items-center gap-2 text-sm">
       <StatusBadge status="draft" label={t.statuses.draft} />
       {#if saveState === 'saving'}{f.stateSaving}
       {:else if saveState === 'failed'}<span role="status">{f.stateFailed}</span>
@@ -460,7 +462,7 @@
       {:else}{f.stateUnsaved}{/if}
     </p>
 
-    <fieldset disabled={submitting}>
+    <fieldset class="grid gap-4 border-0 p-0" disabled={submitting}>
       <Field
         label={f.category}
         name="category_id"
@@ -471,7 +473,7 @@
       />
 
       {#if visible.length}
-        <div class="conditional">
+        <div class="conditional grid gap-4">
           {#each visible as field (field.id)}
             {@const key = `answers.${field.id}`}
             {@const answer = form.answers[field.id]}
@@ -529,27 +531,28 @@
 
       <ScreenshotPicker locale={data.locale} bind:ids={form.screenshot_ids} error={errorFor('screenshot_ids')} />
       {#if ai.applies}
-        <section class="ai-disclosure" aria-labelledby="ai-disclosure-title">
-          <h2 id="ai-disclosure-title" tabindex="-1" bind:this={aiDisclosure}>{f.aiTitle}</h2>
+        <section class="ai-disclosure grid gap-2 rounded-lg border p-4" aria-labelledby="ai-disclosure-title">
+          <h2 class="my-0 text-base" id="ai-disclosure-title" tabindex="-1" bind:this={aiDisclosure}>{f.aiTitle}</h2>
           {#if aiTurnedOn}<Alert kind="info">{f.aiTurnedOn}</Alert>{/if}
           {#if ai.exempt}
-            <p>{f.skipsAi}</p>
+            <p class="my-0">{f.skipsAi}</p>
           {:else}
-            <p>{f.aiDisclosure}</p>
-            <p class="hint">{f.aiNext}</p>
+            <p class="my-0">{f.aiDisclosure}</p>
+            <p class="hint my-0">{f.aiNext}</p>
             {#if ai.maySkip}
-              <label class="check"><input type="checkbox" name="requester_skip" bind:checked={skipAi} aria-describedby="skip-ai-hint" /><span>{f.skipAi}</span></label>
-              <p class="hint" id="skip-ai-hint">{f.skipAiHint}</p>
+              <label class="check mt-2"><input type="checkbox" name="requester_skip" bind:checked={skipAi} aria-describedby="skip-ai-hint" /><span>{f.skipAi}</span></label>
+              <p class="hint my-0" id="skip-ai-hint">{f.skipAiHint}</p>
             {/if}
           {/if}
         </section>
       {/if}
     </fieldset>
 
-    <div class="form-actions">
-      <button type="submit" disabled={submitting}>{submitting ? f.submitting : f.submit}</button>
+    <div class="form-actions border-t pt-4">
+      <button type="submit" class="w-full sm:w-auto sm:min-w-48" disabled={submitting}>{submitting ? f.submitting : f.submit}</button>
     </div>
   </form>
+  </section>
 
   <Dialog bind:open={discardOpen} title={f.discardTitle} locale={data.locale}>
     <p>{f.discardText}</p>
@@ -559,66 +562,4 @@
     {/snippet}
   </Dialog>
 {/if}
-
-<style>
-  .drafts ul {
-    display: grid;
-    gap: 0.5rem;
-    padding: 0;
-    list-style: none;
-  }
-  .drafts li,
-  .row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    align-items: center;
-  }
-  .draft-title {
-    font-weight: 600;
-    overflow-wrap: anywhere;
-  }
-  fieldset {
-    display: grid;
-    gap: 1rem;
-    min-width: 0;
-    padding: 0;
-    border: 0;
-  }
-  .conditional {
-    display: grid;
-    gap: 1rem;
-    padding-left: 0.75rem;
-    border-left: 0.25rem solid var(--line);
-  }
-  .ai-disclosure {
-    padding: 0.75rem 1rem;
-    border: 1px solid var(--line);
-    border-left: 0.375rem solid var(--accent);
-    border-radius: 0.375rem;
-    background: var(--surface);
-  }
-  .ai-disclosure h2 {
-    margin: 0 0 0.5rem;
-    font-size: 1rem;
-  }
-  .ai-disclosure p {
-    margin: 0.5rem 0 0;
-  }
-  .ai-disclosure .check {
-    margin-top: 0.75rem;
-    font-weight: 400;
-  }
-  .ai-disclosure input[type='checkbox'] {
-    min-height: 0;
-    flex: none;
-  }
-  .form-actions button {
-    min-width: 12rem;
-  }
-  @media (max-width: 40rem) {
-    .form-actions button {
-      width: 100%;
-    }
-  }
-</style>
+</div>

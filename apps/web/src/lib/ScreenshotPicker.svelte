@@ -61,10 +61,10 @@
   const remove = (id: string) => (ids = ids.filter((other) => other !== id))
 </script>
 
-<fieldset class="screenshots" {disabled}>
+<fieldset class="screenshots grid gap-2" {disabled}>
   <legend>{t.screenshots.label}</legend>
-  <p id="{inputId}-hint" class="hint">{t.screenshots.hint}</p>
-  <label for={inputId}>{t.screenshots.add}</label>
+  <p id="{inputId}-hint" class="hint my-0">{t.screenshots.hint}</p>
+  <label for={inputId} class="text-sm font-medium">{t.screenshots.add}</label>
   <input
     id={inputId}
     type="file"
@@ -74,10 +74,10 @@
     aria-describedby={error ? `${inputId}-hint ${inputId}-error` : `${inputId}-hint`}
     onchange={add}
   />
-  {#if error}<p id="{inputId}-error" class="error">{error}</p>{/if}
-  {#if busy}<p aria-live="polite">{t.screenshots.uploading}</p>{/if}
+  {#if error}<p id="{inputId}-error" class="error my-0">{error}</p>{/if}
+  {#if busy}<p class="waiting my-0" aria-live="polite"><span class="spinner" aria-hidden="true"></span>{t.screenshots.uploading}</p>{/if}
   {#if problems.length}
-    <ul role="alert">
+    <ul role="alert" class="text-destructive my-0 text-sm">
       {#each problems as problem, i (i)}
         <li>{problem.name}: {problem.text}</li>
       {/each}
@@ -87,10 +87,10 @@
     <ul class="previews">
       {#each ids as id (id)}
         {@const name = known[id]?.filename ?? id}
-        <li>
-          <img src="/api/screenshots/{id}/preview" alt={name} loading="lazy" />
-          <span>{name}</span>
-          <button type="button" aria-label="{t.screenshots.remove}: {name}" onclick={() => remove(id)}>
+        <li class="grid content-start gap-2">
+          <img class="bg-muted h-28 w-full object-contain" src="/api/screenshots/{id}/preview" alt={name} loading="lazy" />
+          <span class="text-muted-foreground text-xs [overflow-wrap:anywhere]">{name}</span>
+          <button type="button" class="secondary" aria-label="{t.screenshots.remove}: {name}" onclick={() => remove(id)}>
             {t.screenshots.remove}
           </button>
         </li>
@@ -99,25 +99,3 @@
   {/if}
 </fieldset>
 
-<style>
-  .previews {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-    padding: 0;
-    list-style: none;
-  }
-  .previews li {
-    display: grid;
-    gap: 0.25rem;
-    max-width: 10rem;
-  }
-  .previews img {
-    max-width: 10rem;
-    max-height: 7.5rem;
-    object-fit: contain;
-  }
-  .previews span {
-    overflow-wrap: anywhere;
-  }
-</style>
