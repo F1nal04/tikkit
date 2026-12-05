@@ -39,7 +39,7 @@
 
 <div class="field">
   <Label for="ui-language">{t.language}</Label>
-  <NativeSelect id="ui-language" value={locale} onchange={change} disabled={busy} class="h-10">
+  <NativeSelect id="ui-language" value={locale} onchange={change} disabled={busy}>
     <NativeSelectOption value="en">{t.languages.en}</NativeSelectOption>
     <NativeSelectOption value="de">{t.languages.de}</NativeSelectOption>
   </NativeSelect>

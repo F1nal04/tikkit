@@ -226,7 +226,6 @@
         value={params.q}
         aria-invalid={!!data.searchError}
         aria-describedby={['q-hint', data.searchError && 'q-error'].filter(Boolean).join(' ')}
-        class="h-10"
       />
       {#if data.searchError}<span id="q-error" class="error">{fieldText(t, data.searchError)}</span>{/if}
     </div>
@@ -305,14 +304,14 @@
       <p class="count-selected min-h-10 grow-0 basis-auto content-center text-sm">{q.selected.replace('{count}', String(chosen.length))}</p>
       <div class="field basis-44 grow-0">
         <label for="bulk-action">{q.bulkAction}</label>
-        <NativeSelect class="h-10" id="bulk-action" bind:value={action} onchange={() => (target = '')}>
+        <NativeSelect id="bulk-action" bind:value={action} onchange={() => (target = '')}>
           {#each actions as a (a)}<option value={a}>{q.bulkActions[a]}</option>{/each}
         </NativeSelect>
       </div>
       {#if needsTarget(action)}
         <div class="field basis-44 grow-0">
           <label for="bulk-target">{targetLabel}</label>
-          <NativeSelect class="h-10" id="bulk-target" bind:value={target} required>
+          <NativeSelect id="bulk-target" bind:value={target} required>
             <option value="">{q.chooseTarget}</option>
             {#each targets as option (option.id)}<option value={option.id}>{option.name}</option>{/each}
           </NativeSelect>

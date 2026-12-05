@@ -1,5 +1,5 @@
 <script lang="ts">
-  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert'
+  import Icon from './Icon.svelte'
   import type { SummaryItem } from '#lib/a11y.ts'
   import { Alert } from '#lib/components/ui/alert/index.ts'
 
@@ -8,7 +8,7 @@
 
 <!-- Focus moves here after a failed submit, so this is not also an alert (that would announce twice). -->
 <Alert variant="destructive" class="border-destructive/40 my-4" role={null} id="form-errors" tabindex={-1}>
-  <CircleAlertIcon aria-hidden="true" />
+  <Icon name="circle-alert" />
   <div class="col-start-2">
     <p class="m-0 font-medium">{title}</p>
     {#if items.length}

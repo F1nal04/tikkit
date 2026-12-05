@@ -28,11 +28,11 @@
 <div class="field">
   <Label for={name}>{label}</Label>
   {#if options}
-    <NativeSelect id={name} {name} {required} bind:value aria-invalid={!!error} aria-describedby={describedBy} class="h-10">
+    <NativeSelect id={name} {name} {required} bind:value aria-invalid={!!error} aria-describedby={describedBy}>
       {#each options as option (option.value)}<NativeSelectOption value={option.value}>{option.label}</NativeSelectOption>{/each}
     </NativeSelect>
   {:else if multiline}
-    <Textarea id={name} {name} {required} rows={6} bind:value aria-invalid={!!error} aria-describedby={describedBy} class="min-h-32" />
+    <Textarea id={name} {name} {required} rows={6} bind:value aria-invalid={!!error} aria-describedby={describedBy} />
   {:else}
     <Input
       id={name}
@@ -43,7 +43,6 @@
       bind:value
       aria-invalid={!!error}
       aria-describedby={describedBy}
-      class="h-10"
     />
   {/if}
   {#if hint}<span id="{name}-hint" class="hint">{hint}</span>{/if}

@@ -20,6 +20,6 @@
 </script>
 
 <!-- The text is the indicator; colour only reinforces it. `data-status` is the stable identifier. -->
-<Badge variant="outline" class="badge max-w-full gap-1.5 text-xs whitespace-normal" data-status={status}>
+<Badge variant="outline" class="badge max-w-full" data-status={status}>
   <span class={cn('size-1.5 rounded-full', tone[status])} aria-hidden="true"></span>{label}
 </Badge>

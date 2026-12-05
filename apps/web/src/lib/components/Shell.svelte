@@ -1,14 +1,13 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import type { Account } from '@tikkit/api-client'
-  import BellIcon from '@lucide/svelte/icons/bell'
-  import MenuIcon from '@lucide/svelte/icons/menu'
   import { messages, type Locale } from '#lib/i18n.ts'
   import { activeHref, activeMainHref, adminNav, mainNavFor } from '#lib/nav.ts'
   import { session } from '#lib/session.svelte.ts'
   import { Button } from '#lib/components/ui/button/index.ts'
   import { cn } from '#lib/utils.ts'
   import Alert from './Alert.svelte'
+  import Icon from './Icon.svelte'
   import LanguageSelect from './LanguageSelect.svelte'
 
   type Props = {
@@ -97,7 +96,7 @@
           class="hover:bg-accent relative inline-flex size-10 items-center justify-center rounded-md no-underline"
           aria-current={path === '/notifications' ? 'page' : undefined}
         >
-          <BellIcon class="size-[1.125rem]" aria-hidden="true" />
+          <Icon name="bell" class="size-[1.125rem]" />
           <span class="sr-only">{t.notifications.bell}</span>
           {#if unread > 0}
             <span class="bg-primary text-primary-foreground absolute end-1 top-1 min-w-4 rounded-full px-1 text-center text-[0.6875rem] leading-4 font-medium">
@@ -122,7 +121,7 @@
           <section
             id="account-menu"
             aria-labelledby="account-heading"
-            class={cn('bg-popover text-popover-foreground absolute end-0 top-12 z-50 grid w-72 gap-3 rounded-lg border p-4 shadow-md', !accountOpen && 'hidden')}
+            class={cn('bg-popover text-popover-foreground absolute end-0 top-12 z-50 w-72 gap-3 rounded-lg border p-4 shadow-md', accountOpen ? 'grid' : 'hidden')}
           >
             <h2 id="account-heading" class="sr-only">{t.account}</h2>
             <div>
@@ -131,19 +130,19 @@
             </div>
             <a href="/profile" class="font-medium" aria-current={path === '/profile' ? 'page' : undefined}>{t.profile}</a>
             <LanguageSelect {locale} {user} />
-            <Button variant="outline" class="h-10" onclick={onlogout}>{t.signOut}</Button>
+            <Button variant="outline" onclick={onlogout}>{t.signOut}</Button>
           </section>
         </div>
 
         {#if mounted}
           <Button
             variant="ghost"
-            class="h-10 md:hidden"
+            class="md:hidden"
             aria-expanded={open}
             aria-controls="app-menu"
             onclick={() => (open = !open)}
           >
-            <MenuIcon aria-hidden="true" />{t.menu}
+            <Icon name="menu" />{t.menu}
           </Button>
         {/if}
       </div>

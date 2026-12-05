@@ -43,6 +43,14 @@ utilities and these classes. Rules that keep the suite green: no inline `style=`
 long labels must wrap (buttons and badges wrap, nothing may scroll sideways at 320px or at
 200% text), controls are at least 44px tall below `md`, and colour only reinforces text.
 
+The queue's initial JavaScript budget (100 KiB gzip, `ops/load/queue-budget.mjs`, see
+[performance-baseline.md](performance-baseline.md)) shapes the vendored components: they
+depend on no component or icon library. `cn` (`#lib/utils.ts`) and `tv`
+(`ui/variants.ts`) only join classes, without tailwind-merge, so a `class` passed to a
+component adds to its defaults and never replaces a conflicting one. Put the size the app
+uses into the component's default instead of overriding it at the call site. Icons are
+inline Lucide paths in `Icon.svelte`; add a path there rather than a dependency.
+
 ## Shared controls (`src/lib/components/`)
 
 | Component | Use |

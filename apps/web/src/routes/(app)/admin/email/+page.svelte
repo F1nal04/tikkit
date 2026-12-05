@@ -171,7 +171,7 @@
     </form>
   </section>
   <div class="actions mt-6">
-    <Button variant="destructive" class="h-10" onclick={remove} disabled={busy}>{t.smtpRemove}</Button>
+    <Button variant="destructive" onclick={remove} disabled={busy}>{t.smtpRemove}</Button>
   </div>
 {/if}
 

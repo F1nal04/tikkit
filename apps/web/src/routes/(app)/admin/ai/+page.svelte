@@ -241,7 +241,7 @@
     <div class="actions">
       <button type="submit" disabled={busy}>{credential ? t.ai.keyReplace : t.ai.keySave}</button>
       {#if credential}
-        <Button variant="outline" class="h-10" onclick={() => removeKey(provider)} disabled={busy}>{t.ai.keyRemove}</Button>
+        <Button variant="outline" onclick={() => removeKey(provider)} disabled={busy}>{t.ai.keyRemove}</Button>
       {/if}
     </div>
   </form>
