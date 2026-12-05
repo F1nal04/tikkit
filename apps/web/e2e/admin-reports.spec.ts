@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
-import { signIn } from './support'
+import { signIn, openAdminPage } from './support'
 
 const RANGE = 'from=2026-10-01&until=2026-10-31'
 
 test('Admin can filter reporting totals, drill into submissions, and download the scoped CSV', async ({ page }) => {
   await signIn(page, 'admin')
-  await page.getByRole('link', { name: 'Reports', exact: true }).click()
+  await openAdminPage(page, 'Reports')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Reports')
   await page.getByLabel('Submitted from (UTC)').fill('2026-10-01')
   await page.getByLabel('Submitted through (UTC)').fill('2026-10-31')

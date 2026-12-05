@@ -28,26 +28,30 @@
 <svelte:head><title>{r.title}</title></svelte:head>
 
 <h1>{r.title}</h1>
-<p>{r.intro}</p>
+<p class="text-muted-foreground">{r.intro}</p>
 <p><a href="/admin/ai">{r.back}</a></p>
 
 <h2>{r.statsTitle}</h2>
-<p>{r.statsIntro}</p>
-<dl data-testid="ai-outcomes">
+<p class="text-muted-foreground">{r.statsIntro}</p>
+<dl data-testid="ai-outcomes" class="my-4 grid grid-cols-1 gap-3 min-[30rem]:grid-cols-2 lg:grid-cols-3">
   {#each ['solved', 'not_solved', 'skipped', 'failed', 'category_exempt', 'cancelled'] as const as key (key)}
-    <dt>{r.stats[key]}</dt>
-    <dd>{number.format(stats[key])}</dd>
+    <div class="bg-card rounded-xl border p-4 shadow-xs">
+      <dt class="text-sm [overflow-wrap:anywhere]">{r.stats[key]}</dt>
+      <dd class="mt-1 text-2xl font-semibold tracking-tight">{number.format(stats[key])}</dd>
+    </div>
   {/each}
 </dl>
-<h3>{r.nowTitle}</h3>
-<dl data-testid="ai-open">
+<h3 class="mt-6">{r.nowTitle}</h3>
+<dl data-testid="ai-open" class="my-4 grid grid-cols-1 gap-3 min-[30rem]:grid-cols-2 lg:grid-cols-3">
   {#each ['processing', 'awaiting_decision'] as const as key (key)}
-    <dt>{r.stats[key]}</dt>
-    <dd>{number.format(stats[key])}</dd>
+    <div class="bg-card rounded-xl border p-4 shadow-xs">
+      <dt class="text-sm [overflow-wrap:anywhere]">{r.stats[key]}</dt>
+      <dd class="mt-1 text-2xl font-semibold tracking-tight">{number.format(stats[key])}</dd>
+    </div>
   {/each}
 </dl>
 {#if stats.failures.length}
-  <h3>{r.failuresTitle}</h3>
+  <h3 class="mt-6">{r.failuresTitle}</h3>
   <Table caption={r.failuresTitle} empty="" isEmpty={false}>
     {#snippet head()}
       <tr><th scope="col">{t.ai.usage.reason}</th><th scope="col">{t.ai.usage.count}</th></tr>
@@ -58,17 +62,19 @@
   </Table>
 {/if}
 
-<h2>{r.listTitle}</h2>
-<p>{r.listIntro}</p>
-<form method="get" class="filters" aria-label={r.filter}>
-  <label for="outcome">{r.outcome}</label>
-  <select id="outcome" name="outcome" value={data.outcome}>
-    <option value="">{r.all}</option>
-    {#each data.outcomes as outcome (outcome)}
-      <option value={outcome}>{r.outcomes[outcome]}</option>
-    {/each}
-  </select>
-  <button type="submit">{r.apply}</button>
+<h2 class="mt-10">{r.listTitle}</h2>
+<p class="text-muted-foreground">{r.listIntro}</p>
+<form method="get" class="filters max-w-xl" aria-label={r.filter}>
+  <div class="field">
+    <label for="outcome" class="text-sm leading-none font-medium">{r.outcome}</label>
+    <span class="select-wrap"><select id="outcome" name="outcome" value={data.outcome}>
+      <option value="">{r.all}</option>
+      {#each data.outcomes as outcome (outcome)}
+        <option value={outcome}>{r.outcomes[outcome]}</option>
+      {/each}
+    </select></span>
+  </div>
+  <div class="actions"><button type="submit" class="secondary">{r.apply}</button></div>
 </form>
 <Table caption={r.listTitle} empty={r.empty} isEmpty={data.records.items.length === 0}>
   {#snippet head()}
@@ -103,12 +109,3 @@
   </nav>
 {/if}
 
-<style>
-  p { margin: 0; }
-  h3 { margin: 1rem 0 0; }
-  dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.25rem 1rem; margin: 0; }
-  dt { overflow-wrap: anywhere; }
-  dd { margin: 0; }
-  .filters { display: flex; flex-wrap: wrap; align-items: end; gap: 0.5rem; }
-  .pager { display: flex; gap: 1rem; }
-</style>

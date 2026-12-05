@@ -4,6 +4,7 @@
   import Alert from '#lib/components/Alert.svelte'
   import ErrorSummary from '#lib/components/ErrorSummary.svelte'
   import Field from '#lib/components/Field.svelte'
+  import { Button } from '#lib/components/ui/button/index.ts'
   import { fieldItems, focusFormErrors } from '#lib/a11y.ts'
   import Table from '#lib/components/Table.svelte'
   import { errorText, fieldText, messages } from '#lib/i18n.ts'
@@ -163,11 +164,13 @@
 <svelte:head><title>{t.ai.title}</title></svelte:head>
 
 <h1>{t.ai.title}</h1>
-<p>{t.ai.intro}</p>
-{#if notice}<Alert kind="success">{notice}</Alert>{/if}
-<Alert kind="info">{t.ai.status[ai.status]}</Alert>
+<p class="text-muted-foreground">{t.ai.intro}</p>
+<div class="mt-4 grid max-w-2xl gap-3">
+  {#if notice}<Alert kind="success">{notice}</Alert>{/if}
+  <Alert kind="info">{t.ai.status[ai.status]}</Alert>
+</div>
 
-<form onsubmit={save} novalidate aria-busy={busy}>
+<form onsubmit={save} novalidate aria-busy={busy} class="bg-card mt-6 max-w-2xl rounded-xl border p-5 shadow-xs sm:p-6">
   {#if error && errorOn === 'settings'}
     <ErrorSummary
       title={errorText(t, error)}
@@ -193,24 +196,31 @@
   <label class="check">
     <input name="enabled" type="checkbox" bind:checked={enabled} aria-invalid={!!fields.enabled} aria-describedby="enabled-hint" />{t.ai.enabled}
   </label>
-  <p class="hint" id="enabled-hint">
+  <p class="hint -mt-2 mb-0" id="enabled-hint">
     {#if fields.enabled}<span class="error">{fieldText(t, fields.enabled[0])}</span>{:else}{t.ai.enabledHint}{/if}
   </p>
   <div class="actions"><button type="submit" disabled={busy}>{busy ? t.saving : t.save}</button></div>
 </form>
 
-<h2>{t.ai.keys}</h2>
-<p>{t.ai.keysIntro}</p>
+<section class="bg-card mt-6 max-w-2xl rounded-xl border p-5 shadow-xs sm:p-6">
+<h2 class="mt-0">{t.ai.keys}</h2>
+<p class="text-muted-foreground mt-0">{t.ai.keysIntro}</p>
 {#each ai.providers as { provider, credential } (provider)}
-  <form onsubmit={(event) => saveKey(event, provider)} novalidate aria-busy={busy} data-provider={provider}>
+  <form
+    onsubmit={(event) => saveKey(event, provider)}
+    novalidate
+    aria-busy={busy}
+    data-provider={provider}
+    class="mt-5 border-t pt-5"
+  >
     {#if error && errorOn === 'key' && errorProvider === provider}
       <ErrorSummary
         title={errorText(t, error)}
         items={fieldItems(fields, { api_key: t.ai.apiKey }, (code) => fieldText(t, code), { api_key: `api_key_${provider}` })}
       />
     {/if}
-    <h3>{t.ai.providers[provider]}</h3>
-    <p>
+    <h3 class="m-0">{t.ai.providers[provider]}</h3>
+    <p class="text-muted-foreground m-0">
       {#if credential}
         {credential.hint ? `${t.ai.keyStored} …${credential.hint}` : t.ai.keyStoredNoHint}
         ({date.format(new Date(credential.set_at))} UTC{credential.set_by_username ? `, ${credential.set_by_username}` : ''})
@@ -230,33 +240,45 @@
     />
     <div class="actions">
       <button type="submit" disabled={busy}>{credential ? t.ai.keyReplace : t.ai.keySave}</button>
-      {#if credential}<button type="button" onclick={() => removeKey(provider)} disabled={busy}>{t.ai.keyRemove}</button>{/if}
+      {#if credential}
+        <Button variant="outline" onclick={() => removeKey(provider)} disabled={busy}>{t.ai.keyRemove}</Button>
+      {/if}
     </div>
   </form>
 {/each}
+</section>
 
-<h2>{t.ai.test}</h2>
-<p>{t.ai.testIntro}</p>
+<section class="bg-card mt-6 max-w-2xl rounded-xl border p-5 shadow-xs sm:p-6">
+<h2 class="mt-0">{t.ai.test}</h2>
+<p class="text-muted-foreground mt-0">{t.ai.testIntro}</p>
 <p>
   {#if ai.connection.status === 'ok'}{t.ai.lastTestOk}
   {:else if ai.connection.status === 'failed'}{t.ai.lastTestFailed} {problem(ai.connection.error) ?? ''}
   {:else}{t.ai.untested}{/if}
   {#if ai.connection.tested_at}({date.format(new Date(ai.connection.tested_at))} UTC){/if}
 </p>
-{#if unsaved}<p>{t.ai.testUnsaved}</p>{/if}
+{#if unsaved}<p class="hint">{t.ai.testUnsaved}</p>{/if}
 {#if error && errorOn === 'test'}<ErrorSummary title={errorText(t, error)} />{/if}
-<div class="actions"><button type="button" onclick={test} disabled={busy || unsaved}>{t.ai.test}</button></div>
+<div class="actions mt-4">
+  <button type="button" class="secondary" onclick={test} disabled={busy || unsaved}>{t.ai.test}</button>
+</div>
+</section>
 
-<h2>{t.ai.skip}</h2>
-<p>{ai.allow_requester_skip ? t.ai.skipOn : t.ai.skipOff} <a href="/admin/settings">{t.nav.settings}</a></p>
+<div class="mt-6 grid max-w-2xl gap-6 sm:grid-cols-2">
+  <section class="bg-card rounded-xl border p-5 shadow-xs sm:p-6">
+    <h2 class="mt-0">{t.ai.skip}</h2>
+    <p class="mb-0">{ai.allow_requester_skip ? t.ai.skipOn : t.ai.skipOff} <a href="/admin/settings">{t.nav.settings}</a></p>
+  </section>
+  <section class="bg-card rounded-xl border p-5 shadow-xs sm:p-6">
+    <h2 class="mt-0">{t.ai.records.title}</h2>
+    <p class="text-muted-foreground mt-0">{t.ai.records.intro}</p>
+    <p class="mb-0"><a href="/admin/ai/records">{t.ai.records.link}</a></p>
+  </section>
+</div>
 
-<h2>{t.ai.records.title}</h2>
-<p>{t.ai.records.intro}</p>
-<p><a href="/admin/ai/records">{t.ai.records.link}</a></p>
-
-<h2>{t.ai.usage.title}</h2>
-<p>{t.ai.usage.intro}</p>
-<dl data-testid="ai-budget-window">
+<h2 class="mt-10">{t.ai.usage.title}</h2>
+<p class="text-muted-foreground">{t.ai.usage.intro}</p>
+<dl data-testid="ai-budget-window" class="facts">
   <dt>{t.ai.usage.window}</dt>
   <dd>{number.format(usage.window.window_hours)} {t.ai.usage.hours}</dd>
   <dt>{t.ai.usage.requests}</dt>
@@ -271,14 +293,16 @@
   <dt>{t.ai.usage.inFlight}</dt>
   <dd>{number.format(usage.window.in_flight)} {t.ai.usage.of} {number.format(usage.window.max_concurrency)}</dd>
 </dl>
-<Field
-  name="usage_days"
-  label={t.ai.usage.period}
-  bind:value={days}
-  options={(['7', '30', '90'] as const).map((value) => ({ value, label: t.ai.usage.days[value] }))}
-/>
+<div class="filters max-w-md">
+  <Field
+    name="usage_days"
+    label={t.ai.usage.period}
+    bind:value={days}
+    options={(['7', '30', '90'] as const).map((value) => ({ value, label: t.ai.usage.days[value] }))}
+  />
+  <div class="actions"><button type="button" class="secondary" onclick={loadUsage} disabled={busy}>{t.ai.usage.refresh}</button></div>
+</div>
 {#if error && errorOn === 'usage'}<ErrorSummary title={errorText(t, error)} />{/if}
-<div class="actions"><button type="button" onclick={loadUsage} disabled={busy}>{t.ai.usage.refresh}</button></div>
 {#snippet usageRow(label: string, counts: components['schemas']['AiUsageCounts'], circuit: string)}
   <tr>
     <th scope="row">{label}</th>
@@ -319,11 +343,11 @@
   {/each}
   {@render usageRow(t.ai.usage.total, usage.totals, '')}
 </Table>
-<p class="hint">{t.ai.usage.notReportedHint}</p>
-{#if usage.totals.usage_unreported > 0}<p>{t.ai.usage.unreported} {number.format(usage.totals.usage_unreported)}</p>{/if}
+<p class="hint mt-3">{t.ai.usage.notReportedHint}</p>
+{#if usage.totals.usage_unreported > 0}<p class="text-muted-foreground">{t.ai.usage.unreported} {number.format(usage.totals.usage_unreported)}</p>{/if}
 
-<h3>{t.ai.usage.outcomes}</h3>
-<p>{t.ai.usage.handoff}</p>
+<h3 class="mt-6">{t.ai.usage.outcomes}</h3>
+<p class="text-muted-foreground">{t.ai.usage.handoff}</p>
 <Table caption={t.ai.usage.outcomesCaption} empty={t.ai.usage.noOutcomes} isEmpty={usage.outcomes.length === 0}>
   {#snippet head()}
     <tr><th scope="col">{t.ai.usage.reason}</th><th scope="col">{t.ai.usage.count}</th></tr>
@@ -333,8 +357,9 @@
   {/each}
 </Table>
 
-<h2>{t.ai.limits.title}</h2>
-<p>{t.ai.limits.intro}</p>
+<section class="bg-card mt-6 max-w-2xl rounded-xl border p-5 shadow-xs sm:p-6">
+<h2 class="mt-0">{t.ai.limits.title}</h2>
+<p class="text-muted-foreground mt-0 mb-4">{t.ai.limits.intro}</p>
 <form onsubmit={saveLimits} novalidate aria-busy={busy} data-form="limits">
   {#if error && errorOn === 'limits'}
     <ErrorSummary title={Object.keys(fields).length ? t.errors.validation_failed : errorText(t, error)} items={fieldItems(fields, Object.fromEntries([...limitFields].map((field) => [field, t.ai.limits[field]])), (code) => fieldText(t, code))} />
@@ -366,11 +391,4 @@
   {/each}
   <div class="actions"><button type="submit" disabled={busy}>{t.ai.limits.save}</button></div>
 </form>
-
-<style>
-  form { max-width: 42rem; }
-  p { margin: 0; }
-  h3 { margin: 1rem 0 0; }
-  dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; margin: 0; }
-  dd { margin: 0; }
-</style>
+</section>

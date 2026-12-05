@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { signIn } from './support'
+import { signIn, openAdminPage } from './support'
 
 const SOLVED = '/admin/submissions/60000000-0000-4000-8000-000000000301'
 
@@ -17,9 +17,9 @@ async function apiRequests(page: Page, run: () => Promise<void>) {
 
 test('an Admin finds mixed outcomes, filters them, and opens the AI-solved record read-only', async ({ page }) => {
   await signIn(page, 'admin')
-  await page.getByRole('link', { name: 'Submissions' }).click()
+  await openAdminPage(page, 'Submissions')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Submissions')
-  await expect(page.getByRole('link', { name: 'Submissions' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('navigation', { name: 'Administration menu' }).getByRole('link', { name: 'Submissions' })).toHaveAttribute('aria-current', 'page')
   const rows = page.locator('tbody tr')
   await expect(rows).toHaveCount(6)
   const row = (outcome: string) => page.locator(`tr[data-ai-outcome="${outcome}"]`)

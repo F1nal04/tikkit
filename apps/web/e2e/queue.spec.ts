@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { signIn } from './support'
+import { openAccountMenu, signIn, signOut } from './support'
 
 const rows = (page: import('@playwright/test').Page) => page.getByRole('table').getByRole('row')
 
@@ -70,7 +70,7 @@ test('a specialist without a team gets an empty team queue; Admins get the overv
   await page.goto('/queue?view=team')
   await expect(page.getByText('No tickets match in your team queue.')).toBeVisible()
   await expect(page.getByRole('table')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Sign out' }).click()
+  await signOut(page)
 
   await signIn(page, 'admin')
   await page.goto('/queue')
@@ -91,6 +91,7 @@ test('requesters are denied the queue', async ({ page }) => {
 test('shows German and recovers when the API is unavailable', async ({ page }) => {
   await signIn(page, 'operator')
   await page.goto('/queue')
+  await openAccountMenu(page)
   await page.getByLabel('Language', { exact: true }).selectOption('de')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Allgemeine Warteschlange')
   await expect(page.getByRole('columnheader', { name: 'Referenz' })).toBeVisible()

@@ -72,35 +72,35 @@
 
 <h1>{s.title}</h1>
 
-<form method="get" class="filters" aria-label={s.filter}>
+<form method="get" class="filters mt-6" aria-label={s.filter}>
   <input type="hidden" name="lang" value={data.locale} />
   <label>{t.submissions.from}<input type="date" name="from" value={f.from} min="0001-01-01" max="9999-12-30" required /></label>
   <label>{t.submissions.until}<input type="date" name="until" value={f.until} min="0001-01-01" max="9999-12-30" required /></label>
   <label>{t.submissions.category}
-    <select name="category_id" value={f.category_id}>
+    <span class="select-wrap"><select name="category_id" value={f.category_id}>
       <option value="">{t.submissions.allCategories}</option>
       {#each data.categories as category (category.id)}
         <option value={category.id}>{category.name}{category.archived ? ` (${t.submissions.archived})` : ''}</option>
       {/each}
-    </select>
+    </select></span>
   </label>
   <label>{s.team}
-    <select name="team_id" value={f.team_id}>
+    <span class="select-wrap"><select name="team_id" value={f.team_id}>
       <option value="">{s.allTeams}</option>
       {#each data.teams as team (team.id)}
         <option value={team.id}>{team.name}{team.archived ? ` (${t.submissions.archived})` : ''}</option>
       {/each}
-    </select>
+    </select></span>
   </label>
-  <button type="submit">{t.submissions.apply}</button>
+  <button type="submit" class="flex-none">{t.submissions.apply}</button>
 </form>
 
-<div class="export">
+<div class="export flex flex-wrap items-center gap-x-4 gap-y-2">
   {#if exportError}<ErrorSummary title={exportError} />{/if}
-  <button type="button" onclick={exportCsv} disabled={exporting}>
+  <button type="button" class="secondary" onclick={exportCsv} disabled={exporting}>
     {exporting ? s.exporting : s.export}
   </button>
-  <p>{s.exportRange}</p>
+  <p class="text-muted-foreground m-0 text-sm">{s.exportRange}</p>
 </div>
 
 {#snippet countHead(label: string)}
@@ -109,15 +109,15 @@
 
 {#snippet countRow(label: string, count: number, href?: string)}
   <tr>
-    <th scope="row">{#if href}<a {href}>{label}</a>{:else}{label}{/if}</th>
-    <td class="measure">{numeric.format(count)}</td>
+    <th scope="row" class="whitespace-normal">{#if href}<a {href}>{label}</a>{:else}{label}{/if}</th>
+    <td class="measure tabular-nums">{numeric.format(count)}</td>
   </tr>
 {/snippet}
 
-<section aria-labelledby="volume">
+<section aria-labelledby="volume" class="mt-8 grid min-w-0 content-start gap-3 [&>h2]:m-0 [&>p]:m-0">
   <h2 id="volume">{s.volume}</h2>
-  <p><a href={drill()}>{s.allSubmissions}</a> <strong>{numeric.format(r.submissions)}</strong></p>
-  <div class="breakdowns">
+  <p class="flex flex-wrap items-baseline gap-x-3"><a href={drill()}>{s.allSubmissions}</a> <strong class="text-2xl font-semibold tabular-nums">{numeric.format(r.submissions)}</strong></p>
+  <div class="breakdowns items-start">
     <Table caption={s.day} empty={s.empty} isEmpty={!r.daily.length}>
       {#snippet head()}{@render countHead(s.day)}{/snippet}
       {#each r.daily as row (row.day)}
@@ -139,17 +139,17 @@
   </div>
 </section>
 
-<div class="breakdowns">
-  <section aria-labelledby="ai-outcomes">
+<div class="breakdowns mt-8 items-start gap-x-6 gap-y-8">
+  <section aria-labelledby="ai-outcomes" class="grid min-w-0 content-start gap-3 [&>h2]:m-0 [&>p]:m-0">
     <h2 id="ai-outcomes">{s.ai}</h2>
-    <dl>
+    <dl class="bg-card m-0 grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 rounded-xl border p-4 text-sm shadow-xs [&_dd]:text-end [&_dd]:tabular-nums">
       <dt>{s.attempts}</dt><dd>{numeric.format(r.ai_attempts)}</dd>
       {#if !f.team_id}
         <dt>{s.confirmationRate}</dt><dd>{ratio(r.ai_rate_numerator, r.ai_rate_denominator)}</dd>
         <dt>{s.deflectionRate}</dt><dd>{ratio(r.deflection_rate_numerator, r.deflection_rate_denominator)}</dd>
       {/if}
     </dl>
-    {#if f.team_id}<p>{s.teamRatesUnavailable}</p>{/if}
+    {#if f.team_id}<p class="text-muted-foreground text-sm">{s.teamRatesUnavailable}</p>{/if}
     <Table caption={s.ai} empty={s.empty} isEmpty={false}>
       {#snippet head()}{@render countHead(t.submissions.aiOutcome)}{/snippet}
       {#each DISPOSITIONS as outcome (outcome)}
@@ -160,14 +160,14 @@
     </Table>
   </section>
 
-  <section aria-labelledby="closures">
+  <section aria-labelledby="closures" class="grid min-w-0 content-start gap-3 [&>h2]:m-0 [&>p]:m-0">
     <h2 id="closures">{s.closures}</h2>
-    <dl>
+    <dl class="bg-card m-0 grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 rounded-xl border p-4 text-sm shadow-xs [&_dd]:text-end [&_dd]:tabular-nums">
       <dt><a href={drill({ status: 'closed' })}>{s.humanClosed}</a></dt>
       <dd>{numeric.format((closures.get('requester_confirmed') ?? 0) + (closures.get('confirmation_timeout') ?? 0))}</dd>
       <dt>{s.initialClosures}</dt><dd>{numeric.format(operator.initial_closures)}</dd>
-      <dt class="subcount">{s.initialConfirmed}</dt><dd>{numeric.format(operator.initial_requester_confirmed)}</dd>
-      <dt class="subcount">{s.initialTimeout}</dt><dd>{numeric.format(operator.initial_confirmation_timeout)}</dd>
+      <dt class="subcount ps-4">{s.initialConfirmed}</dt><dd>{numeric.format(operator.initial_requester_confirmed)}</dd>
+      <dt class="subcount ps-4">{s.initialTimeout}</dt><dd>{numeric.format(operator.initial_confirmation_timeout)}</dd>
       <dt>{s.subsequentClosures}</dt><dd>{numeric.format(operator.subsequent_closures)}</dd>
       <dt>{s.reopens}</dt><dd>{numeric.format(operator.reopens)}</dd>
       <dt>{s.rejected}</dt><dd>{numeric.format(operator.rejected_proposals)}</dd>
@@ -183,7 +183,7 @@
 </div>
 
 {#snippet workloadCount(count: number, label: string, assignee: string | null, scope?: Partial<SubmissionFilters>)}
-  <td class="measure">
+  <td class="measure tabular-nums">
     {#if count && scope}
       <a href={drill(scope)} aria-label={`${label} · ${assignee} · ${numeric.format(count)}`}>{numeric.format(count)}</a>
     {:else}
@@ -192,9 +192,9 @@
   </td>
 {/snippet}
 
-<section aria-labelledby="workload">
+<section aria-labelledby="workload" class="mt-8 grid min-w-0 content-start gap-3 [&>h2]:m-0 [&>p]:m-0">
   <h2 id="workload">{s.workload}</h2>
-  <p>{s.workloadBasis} <a href={drill({ entered_queue: 'true' })}>{s.queued} ({numeric.format(operator.queued)})</a></p>
+  <p class="text-muted-foreground text-sm">{s.workloadBasis} <a href={drill({ entered_queue: 'true' })}>{s.queued} ({numeric.format(operator.queued)})</a></p>
   <Table caption={s.workload} empty={s.empty} isEmpty={!r.workload.length}>
     {#snippet head()}
       <tr>
@@ -211,7 +211,7 @@
         <th scope="row">{row.team_name ?? t.submissions.generalQueue}</th>
         <td>
           {row.assignee_name ?? t.submissions.unassigned}
-          {#if row.assignee_role}<small>{t.roles[row.assignee_role]}</small>{/if}
+          {#if row.assignee_role}<small class="text-muted-foreground block">{t.roles[row.assignee_role]}</small>{/if}
         </td>
         {@render workloadCount(row.queued, s.queued, row.assignee_name, scope)}
         {@render workloadCount(row.active, s.active, row.assignee_name, scope && { ...scope, resolution: 'open' })}
@@ -221,31 +221,17 @@
   </Table>
 </section>
 
-<section aria-labelledby="timing">
+<section aria-labelledby="timing" class="mt-8 grid min-w-0 content-start gap-3 [&>h2]:m-0 [&>p]:m-0">
   <h2 id="timing">{s.timing}</h2>
-  <p>{s.timingBasis}</p>
+  <p class="text-muted-foreground text-sm">{s.timingBasis}</p>
   <Table caption={s.timing} empty={s.empty} isEmpty={false}>
     {#snippet head()}
       <tr><th scope="col">{s.interval}</th><th scope="col" class="measure">{s.samples}</th><th scope="col" class="measure">{s.mean}</th></tr>
     {/snippet}
     {#each timings as [label, samples, seconds] (label)}
-      <tr><th scope="row">{label}</th><td class="measure">{numeric.format(samples)}</td>
-        <td class="measure">{seconds === null ? s.unavailable : hours.format(seconds / 3600)}</td></tr>
+      <tr><th scope="row" class="whitespace-normal">{label}</th><td class="measure tabular-nums">{numeric.format(samples)}</td>
+        <td class="measure tabular-nums">{seconds === null ? s.unavailable : hours.format(seconds / 3600)}</td></tr>
     {/each}
   </Table>
 </section>
 
-<style>
-  h2, p, dl { margin: 0; }
-  section { display: grid; gap: 0.6rem; align-content: start; min-width: 0; }
-  .filters, .export { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem 1rem; }
-  .export { align-items: center; }
-  .filters label { display: grid; gap: 0.25rem; max-width: 100%; min-width: 0; }
-  .filters select { min-width: 0; }
-  .breakdowns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1rem; align-items: start; }
-  dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.25rem 0.75rem; }
-  dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
-  .subcount { padding-inline-start: 1rem; }
-  small { display: block; }
-  .measure { text-align: right; font-variant-numeric: tabular-nums; }
-</style>

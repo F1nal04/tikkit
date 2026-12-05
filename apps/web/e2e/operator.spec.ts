@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { signIn } from './support'
+import { signIn, signOut } from './support'
 
 const ids = {
   deskUnclaimed: '30000000-0000-4000-8000-000000000101',
@@ -110,7 +110,7 @@ test('claimed, general-queue, and AI records are read-only; other teams see noth
     await context.close()
   }
   // The lead (who owns that claim) and Admins get the write controls.
-  await page.getByRole('button', { name: 'Sign out' }).click()
+  await signOut(page)
   await signIn(page, 'lead')
   await open(page, ids.claimedByLead)
   await expect(page.getByRole('button', { name: 'Wait for requester' })).toBeVisible()

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
-import { signIn } from './support'
+import { signIn, openAdminPage } from './support'
 
 /** Method and path of every API request the browser sends while `run` executes. */
 async function apiRequests(page: Page, run: () => Promise<void>) {
@@ -18,9 +18,9 @@ test('an Admin reads the audit log, follows a ticket and a request, and pages th
   await signIn(page, 'admin')
   const rows = page.locator('tbody tr')
   const requests = await apiRequests(page, async () => {
-    await page.getByRole('link', { name: 'Audit log' }).click()
+    await openAdminPage(page, 'Audit log')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Audit log')
-    await expect(page.getByRole('link', { name: 'Audit log' })).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('navigation', { name: 'Administration menu' }).getByRole('link', { name: 'Audit log' })).toHaveAttribute('aria-current', 'page')
     // Newest first, in pages.
     await expect(rows).toHaveCount(4)
     await expect(rows.first()).toContainText('organization_settings_updated')

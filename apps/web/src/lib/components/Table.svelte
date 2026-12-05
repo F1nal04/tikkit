@@ -11,10 +11,10 @@
 {:else}
   <!-- A scrollable region must be focusable so keyboard users can reach wide tables on small screens. -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <div class="table-wrap" role="region" aria-label={caption} tabindex="0">
-    <table>
+  <div class="bg-card max-w-full overflow-x-auto rounded-xl border shadow-xs [&_tbody_tr:hover]:bg-muted/50" role="region" aria-label={caption} tabindex="0">
+    <table class="[&_tr>*:first-child]:ps-4 [&_tr>*:last-child]:pe-4">
       <caption class="sr-only">{caption}</caption>
-      <thead>{@render head()}</thead>
+      <thead class="[&_th]:text-muted-foreground">{@render head()}</thead>
       <tbody>{@render children()}</tbody>
     </table>
   </div>

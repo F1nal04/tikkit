@@ -35,7 +35,7 @@
 <svelte:head><title>{t.loginTitle}</title></svelte:head>
 
 <h1>{t.signIn}</h1>
-<form onsubmit={submit} novalidate>
+<form onsubmit={submit} novalidate class="mt-6">
   {#if error}
     <ErrorSummary
       title={errorText(t, error)}
@@ -44,6 +44,6 @@
   {/if}
   <Field label={t.username} name="username" autocomplete="username" required bind:value={username} />
   <Field label={t.password} name="password" type="password" autocomplete="current-password" required bind:value={password} />
-  <button type="submit" disabled={busy}>{t.signIn}</button>
+  <button type="submit" disabled={busy} class="mt-2 w-full">{t.signIn}</button>
 </form>
-<p><a href="/forgot-password">{t.forgotPassword}</a></p>
+<p class="text-muted-foreground mt-6 mb-0 text-center text-sm"><a href="/forgot-password" class="text-muted-foreground hover:text-foreground">{t.forgotPassword}</a></p>

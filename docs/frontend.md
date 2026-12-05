@@ -7,8 +7,10 @@ Navigation and route guards are a convenience: Rust enforces every permission
 
 - `routes/+layout.server.ts` loads the session and redirects: signed-out visitors go to
   `/login?next=<path>`, uninitialized deployments to `/setup`.
-- `routes/+layout.svelte` picks the shell: `Shell` (signed in: sidebar navigation by
-  role, account block with username and role, language select, sign out) or `PublicShell`
+- `routes/+layout.svelte` picks the shell: `Shell` (signed in: a top bar with "Tikkit" and
+  the organization's name, the main navigation by role, notifications, and an account menu
+  behind the initials with username, role, profile, language select, and sign out; on phones
+  the navigation folds behind a Menu button) or `PublicShell`
   (login, setup, invitation, password recovery). One shell serves requester, staff, and
   Admin, because roles differ in which navigation entries they see, not in layout.
 - `routes/(app)/` holds every signed-in page. Its `+layout.ts` calls `canAccess` and
@@ -23,6 +25,31 @@ Navigation and route guards are a convenience: Rust enforces every permission
 3. Restrict a new prefix in `GUARDS` (same file). `/admin`, `/queue`, and `/team` are
    already covered, so pages below them need no guard entry. A page that loads data should
    `await parent()` first so a denied route never fetches.
+
+The header lists everything outside administration plus one Administration entry
+(`mainNavFor` in `src/lib/nav.ts`). Every page under `/admin` gets the full administration
+menu beside the content (`adminNav`; a wrapping row on phones).
+
+## Styling
+
+Tailwind CSS v4 with the shadcn-svelte design tokens and components. `src/app.css` holds
+the tokens (light and dark), base styles that make plain elements (`button`, `input`,
+`select`, `table`, …) look like the shadcn components, and a few shared classes (`.field`,
+`.filters`, `.tabs`, `.facts`, `.timeline`, …). shadcn-svelte components are vendored in
+`src/lib/components/ui/` (only those that render plain HTML elements; controls that would
+replace native `<select>`, checkboxes, or `<dialog>` are not used, so GET forms work before
+hydration and tests can find controls by role). Pages have no `<style>` blocks; use
+utilities and these classes. Rules that keep the suite green: no inline `style=` (CSP),
+long labels must wrap (buttons and badges wrap, nothing may scroll sideways at 320px or at
+200% text), controls are at least 44px tall below `md`, and colour only reinforces text.
+
+The queue's initial JavaScript budget (100 KiB gzip, `ops/load/queue-budget.mjs`, see
+[performance-baseline.md](performance-baseline.md)) shapes the vendored components: they
+depend on no component or icon library. `cn` (`#lib/utils.ts`) and `tv`
+(`ui/variants.ts`) only join classes, without tailwind-merge, so a `class` passed to a
+component adds to its defaults and never replaces a conflicting one. Put the size the app
+uses into the component's default instead of overriding it at the call site. Icons are
+inline Lucide paths in `Icon.svelte`; add a path there rather than a dependency.
 
 ## Shared controls (`src/lib/components/`)
 

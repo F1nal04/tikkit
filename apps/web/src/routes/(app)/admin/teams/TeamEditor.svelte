@@ -61,6 +61,7 @@
   }}
   novalidate
   aria-busy={busy}
+  class="max-w-2xl"
 >
   {#if error}
     <ErrorSummary
@@ -90,10 +91,6 @@
       <button type="button" class="secondary" disabled={busy} onclick={() => save(true)}>{t.archiveTeam}</button>
     {/if}
   </div>
-  {#if team && !team.archived}<p class="hint">{t.archiveHint}</p>{/if}
+  {#if team && !team.archived}<p class="hint m-0">{t.archiveHint}</p>{/if}
 </form>
 
-<style>
-  form { max-width: 40rem; padding: 1rem 0; }
-  p { margin: 0; }
-</style>

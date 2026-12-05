@@ -54,8 +54,8 @@
 {#if !data.invitation}
   <Alert>{errorText(t, { code: data.lookupError })}</Alert>
 {:else}
-  <p>{t.inviteIntro} <strong>{t.roles[data.invitation.role]}</strong>.</p>
-  <form onsubmit={submit} novalidate>
+  <p class="text-muted-foreground">{t.inviteIntro} <strong class="text-foreground font-medium">{t.roles[data.invitation.role]}</strong>.</p>
+  <form onsubmit={submit} novalidate class="mt-6">
     {#if error}
       <ErrorSummary
         title={errorText(t, error)}
@@ -66,6 +66,6 @@
     <Field label={t.email} name="email" type="email" autocomplete="email" required bind:value={email} hint={t.emailHint} error={fieldText(t, fields.email?.[0])} />
     <Field label={t.password} name="password" type="password" autocomplete="new-password" required bind:value={password} hint={t.passwordHint} error={fieldText(t, fields.password?.[0])} />
     <Field label={t.language} name="language" bind:value={language} options={languages} />
-    <button type="submit" disabled={busy}>{t.inviteSubmit}</button>
+    <button type="submit" disabled={busy} class="mt-2 w-full">{t.inviteSubmit}</button>
   </form>
 {/if}

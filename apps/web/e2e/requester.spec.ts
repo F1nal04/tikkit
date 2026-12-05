@@ -1,5 +1,5 @@
 import { devices, expect, type Page, test } from '@playwright/test'
-import { signIn } from './support'
+import { signIn, openAccountMenu } from './support'
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
 async function request(page: Page, path: string, body?: unknown) {
@@ -253,7 +253,7 @@ test.describe('requester on a phone', () => {
     await expect(page.getByRole('heading', { name: 'Ursprüngliche Anfrage' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Lösung bestätigen' })).toBeVisible()
     await page.getByLabel('Nachricht', { exact: true }).fill('Noch nicht gelöst.')
-    await page.getByRole('button', { name: 'Menü', exact: true }).click()
+    await openAccountMenu(page)
     await page.getByLabel('Sprache', { exact: true }).selectOption('en')
     await expect(page.getByLabel('Message', { exact: true })).toHaveValue('Noch nicht gelöst.')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)

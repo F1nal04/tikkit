@@ -18,15 +18,17 @@
 </script>
 
 <svelte:head><title>{t.myTicketsTitle}</title></svelte:head>
-<h1>{t.myTicketsTitle}</h1>
-<p><a class="button" href="/tickets/new">{h.create}</a></p>
-<form method="get" class="filters" aria-label={h.filters}>
+<div class="flex flex-wrap items-end justify-between gap-4">
+  <h1>{t.myTicketsTitle}</h1>
+  <p class="my-0"><a class="button" href="/tickets/new">{h.create}</a></p>
+</div>
+<form method="get" class="filters mt-6" aria-label={h.filters}>
   <div class="field">
     <label for="history-status">{t.status}</label>
-    <select id="history-status" name="status" value={filters.status}>
+    <span class="select-wrap"><select id="history-status" name="status" value={filters.status}>
       <option value="">{h.allStatuses}</option>
       {#each HISTORY_STATUSES as status}<option value={status}>{t.ticketStatuses[status]}</option>{/each}
-    </select>
+    </select></span>
   </div>
   <div class="field"><label for="from">{h.from}</label><input id="from" name="from" type="date" value={filters.from} /></div>
   <div class="field"><label for="until">{h.until}</label><input id="until" name="until" type="date" value={filters.until} min={filters.from || undefined} /></div>
@@ -34,7 +36,7 @@
 </form>
 {#if data.unavailable}
   <Alert>{errorText(t, { code: 'unavailable' })}</Alert>
-  <button onclick={refresh} disabled={busy}>{h.refresh}</button>
+  <button class="secondary" onclick={refresh} disabled={busy}>{h.refresh}</button>
 {:else if !data.tickets?.items.length}
   <EmptyState title={h.empty}>{h.emptyHint}</EmptyState>
 {:else}

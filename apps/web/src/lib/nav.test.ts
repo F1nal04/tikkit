@@ -1,7 +1,7 @@
 import type { Role } from '@tikkit/api-client'
 import { afterEach, expect, test, vi } from 'vitest'
 import { api } from './api.ts'
-import { activeHref, canAccess, navFor } from './nav.ts'
+import { activeHref, activeMainHref, adminNav, canAccess, mainNavFor, navFor } from './nav.ts'
 import { safeNext } from './redirect.ts'
 import { session } from './session.svelte.ts'
 import { TICKET_STATUSES } from './status.ts'
@@ -92,4 +92,16 @@ test('a failed sign-in is not an expired session', async () => {
     api('en').request('post', '/api/auth/login', { body: { username: 'a', password: 'b' } }),
   ).rejects.toBeDefined()
   expect(session.expired).toBe(false)
+})
+
+test('the header holds one administration entry; admin pages list the rest', () => {
+  expect(mainNavFor('user').map((i) => i.href)).toEqual(['/', '/tickets/new'])
+  expect(mainNavFor('team_lead').map((i) => i.href)).toEqual(['/', '/tickets/new', '/queue', '/team'])
+  expect(mainNavFor('admin').map((i) => [i.href, i.key])).toEqual([['/', 'myTickets'], ['/tickets/new', 'newTicket'], ['/queue', 'queue'], ['/admin', 'admin']])
+  expect(adminNav('admin', '/queue')).toEqual([])
+  expect(adminNav('team_lead', '/admin')).toEqual([])
+  expect(adminNav('admin', '/admin/teams/42').map((i) => i.href)).toContain('/admin/teams')
+  expect(adminNav('admin', '/%61dmin').length).toBe(11)
+  expect(activeMainHref('/admin/audit')).toBe('/admin')
+  expect(activeMainHref('/queue/1')).toBe('/queue')
 })

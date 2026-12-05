@@ -80,23 +80,32 @@
 {/snippet}
 
 {#snippet controls(kind: Kind, items: { id: string; archived: boolean }[], index: number, name: string)}
-  <button type="button" aria-label="{t.catalog.moveUp}: {name}" disabled={index === 0} onclick={() => move(kind, items, index, -1)}>↑</button>
-  <button
-    type="button"
-    aria-label="{t.catalog.moveDown}: {name}"
-    disabled={index === items.length - 1}
-    onclick={() => move(kind, items, index, 1)}>↓</button
-  >
-  <button type="button" onclick={() => run(kind, () => archive[kind](items[index].id, !items[index].archived))}>
-    {items[index].archived ? t.catalog.restore : t.catalog.archive}
-  </button>
+  <div class="actions">
+    <button
+      type="button"
+      class="secondary w-10 px-0"
+      aria-label="{t.catalog.moveUp}: {name}"
+      disabled={index === 0}
+      onclick={() => move(kind, items, index, -1)}>↑</button
+    >
+    <button
+      type="button"
+      class="secondary w-10 px-0"
+      aria-label="{t.catalog.moveDown}: {name}"
+      disabled={index === items.length - 1}
+      onclick={() => move(kind, items, index, 1)}>↓</button
+    >
+    <button type="button" class="secondary" onclick={() => run(kind, () => archive[kind](items[index].id, !items[index].archived))}>
+      {items[index].archived ? t.catalog.restore : t.catalog.archive}
+    </button>
+  </div>
 {/snippet}
 
 {#snippet fieldInputs(field: IntakeField)}
   <label>{t.catalog.label} <input name="label" value={field.label} required maxlength="100" /></label>
-  <label>{t.catalog.guidance} <textarea name="guidance" maxlength="1000" value={field.guidance}></textarea></label>
+  <label>{t.catalog.guidance} <textarea name="guidance" maxlength="1000" value={field.guidance} class="min-h-24"></textarea></label>
   <label class="check"><input type="checkbox" name="required" checked={field.required} /> {t.catalog.required}</label>
-  <fieldset>
+  <fieldset class="grid gap-2">
     <legend>{t.catalog.showFor}</legend>
     {#each catalog.categories as c (c.id)}
       <label class="check">
@@ -107,34 +116,35 @@
   </fieldset>
   {#if field.kind === 'select'}
     <label class="check"><input type="checkbox" name="allow_other" checked={field.allow_other} /> {t.catalog.allowOther}</label>
-    <fieldset>
+    <fieldset class="grid gap-3">
       <legend>{t.catalog.choices}</legend>
       {#each field.choices as choice (choice.id)}
         <div class="row">
           <input type="hidden" name="choice_id" value={choice.id} />
-          <input name="choice_label" value={choice.label} aria-label={t.catalog.label} required maxlength="100" />
+          <input name="choice_label" value={choice.label} aria-label={t.catalog.label} required maxlength="100" class="w-auto flex-1 basis-48" />
           <label class="check">
             <input type="checkbox" name="choice_archived" value={choice.id} checked={choice.archived} />
             {t.catalog.archived}
           </label>
         </div>
       {/each}
-      <label>{t.catalog.newChoices} <textarea name="new_choices"></textarea></label>
+      <label class="grid gap-2 text-sm leading-none font-medium">{t.catalog.newChoices} <textarea name="new_choices" class="min-h-24"></textarea></label>
     </fieldset>
   {/if}
 {/snippet}
 
 <h1>{t.catalog.title}</h1>
-<p>{t.catalog.intro}</p>
+<p class="text-muted-foreground">{t.catalog.intro}</p>
 <p class="hint">{t.catalog.archivedHint}</p>
 
-<h2>{t.catalog.categories}</h2>
+<section class="bg-card mt-6 rounded-xl border p-5 shadow-xs sm:p-6">
+<h2 class="mt-0">{t.catalog.categories}</h2>
 {@render problemAt('categories')}
-<ul>
+<ul class="my-0 list-none divide-y p-0">
   {#each catalog.categories as c, i (c.id)}
-    <li class="row">
+    <li class="row items-end justify-between gap-3 py-3">
       <form
-        class="row"
+        class="row min-w-0 flex-1 basis-80 items-end"
         onsubmit={submit('categories', (f) =>
           api().request('patch', '/api/categories/{id}', {
             path: { id: c.id },
@@ -142,18 +152,19 @@
           }),
         )}
       >
-        <label>{t.catalog.name} <input name="name" value={c.name} required maxlength="100" /></label>
-        <label class="check"><input type="checkbox" name="skip_ai" checked={c.skip_ai} /> {t.catalog.skipAi}</label>
-        {#if c.archived}<span>{t.catalog.archived}</span>{/if}
-        <button type="submit" aria-label="{t.save}: {c.name}">{t.save}</button>
+        <label class="grid min-w-0 flex-1 basis-56 gap-2 text-sm leading-none font-medium">{t.catalog.name} <input name="name" value={c.name} required maxlength="100" /></label>
+        <label class="check min-h-10"><input type="checkbox" name="skip_ai" checked={c.skip_ai} /> {t.catalog.skipAi}</label>
+        {#if c.archived}<span class="tag self-center">{t.catalog.archived}</span>{/if}
+        <button type="submit" class="secondary" aria-label="{t.save}: {c.name}">{t.save}</button>
       </form>
       {@render controls('categories', catalog.categories, i, c.name)}
     </li>
   {:else}
-    <li>{t.catalog.none}</li>
+    <li class="text-muted-foreground py-3">{t.catalog.none}</li>
   {/each}
 </ul>
 <form
+  class="mt-2 border-t pt-5 [&>label:not(.check)]:max-w-2xl"
   onsubmit={submit(
     'category-new',
     (f) => api().request('post', '/api/categories', { body: { name: named(f), skip_ai: f.has('skip_ai') } }),
@@ -166,66 +177,74 @@
     <input type="checkbox" name="skip_ai" aria-describedby="skip-ai-hint" />
     {t.catalog.skipAi}
   </label>
-  <p class="hint" id="skip-ai-hint">{t.catalog.skipAiHint}</p>
-  <button type="submit">{t.catalog.add}</button>
+  <p class="hint -mt-2 mb-0" id="skip-ai-hint">{t.catalog.skipAiHint}</p>
+  <button type="submit" class="justify-self-start">{t.catalog.add}</button>
 </form>
+</section>
 
-<h2>{t.catalog.priorities}</h2>
-<p class="hint">{t.catalog.prioritiesHint}</p>
+<section class="bg-card mt-6 rounded-xl border p-5 shadow-xs sm:p-6">
+<h2 class="mt-0">{t.catalog.priorities}</h2>
+<p class="hint mt-0">{t.catalog.prioritiesHint}</p>
 {@render problemAt('priorities')}
-<ul>
+<ul class="my-0 list-none divide-y p-0">
   {#each catalog.priorities as p, i (p.id)}
-    <li class="row">
+    <li class="row items-end justify-between gap-3 py-3">
       <form
-        class="row"
+        class="row min-w-0 flex-1 basis-80 items-end"
         onsubmit={submit('priorities', (f) =>
           api().request('patch', '/api/priorities/{id}', { path: { id: p.id }, body: { name: named(f) } }),
         )}
       >
-        <label>{t.catalog.name} <input name="name" value={p.name} required maxlength="100" /></label>
-        {#if p.archived}<span>{t.catalog.archived}</span>{/if}
-        <button type="submit" aria-label="{t.save}: {p.name}">{t.save}</button>
+        <label class="grid min-w-0 flex-1 basis-56 gap-2 text-sm leading-none font-medium">{t.catalog.name} <input name="name" value={p.name} required maxlength="100" /></label>
+        {#if p.archived}<span class="tag self-center">{t.catalog.archived}</span>{/if}
+        <button type="submit" class="secondary" aria-label="{t.save}: {p.name}">{t.save}</button>
       </form>
       {@render controls('priorities', catalog.priorities, i, p.name)}
     </li>
   {:else}
-    <li>{t.catalog.none}</li>
+    <li class="text-muted-foreground py-3">{t.catalog.none}</li>
   {/each}
 </ul>
 <form
+  class="mt-2 border-t pt-5 [&>label:not(.check)]:max-w-2xl"
   onsubmit={submit('priority-new', (f) => api().request('post', '/api/priorities', { body: { name: named(f) } }), true)}
 >
   {@render problemAt('priority-new')}
   <label>{t.catalog.name} <input name="name" required maxlength="100" /></label>
-  <button type="submit">{t.catalog.add}</button>
+  <button type="submit" class="justify-self-start">{t.catalog.add}</button>
 </form>
+</section>
 
-<h2>{t.catalog.fields}</h2>
+<section class="bg-card mt-6 rounded-xl border p-5 shadow-xs sm:p-6">
+<h2 class="mt-0">{t.catalog.fields}</h2>
 {@render problemAt('fields')}
-<ul>
+<ul class="my-0 list-none divide-y p-0">
   {#each catalog.fields as field, i (field.id)}
-    <li>
-      <details>
-        <summary>
+    <li class="flex flex-wrap items-start justify-between gap-3 py-3">
+      <details class="min-w-0 flex-1 basis-80">
+        <summary class="flex min-h-10 cursor-pointer items-center gap-2 font-medium [overflow-wrap:anywhere]">
           {field.label} ({t.catalog.kinds[field.kind]}){field.archived ? ` — ${t.catalog.archived}` : ''}
         </summary>
         <form
+          class="mt-3 max-w-2xl"
           onsubmit={submit('fields', (f) =>
             api().request('patch', '/api/intake-fields/{id}', { path: { id: field.id }, body: fieldBody(f) }),
           )}
         >
           {@render fieldInputs(field)}
-          <button type="submit">{t.save}</button>
+          <button type="submit" class="justify-self-start">{t.save}</button>
         </form>
       </details>
       {@render controls('fields', catalog.fields, i, field.label)}
     </li>
   {:else}
-    <li>{t.catalog.none}</li>
+    <li class="text-muted-foreground py-3">{t.catalog.none}</li>
   {/each}
 </ul>
-<h3>{t.catalog.addField}</h3>
+<div class="mt-2 border-t pt-5">
+<h3 class="mt-0">{t.catalog.addField}</h3>
 <form
+  class="max-w-2xl"
   onsubmit={submit(
     'field-new',
     (f) => api().request('post', '/api/intake-fields', { body: { ...fieldBody(f), kind: newKind as IntakeField['kind'] } }),
@@ -250,13 +269,7 @@
     choices: [],
     archived: false,
   })}
-  <button type="submit">{t.catalog.addField}</button>
+  <button type="submit" class="justify-self-start">{t.catalog.addField}</button>
 </form>
-
-<style>
-  ul { padding: 0; list-style: none; display: grid; gap: 0.75rem; }
-  .row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; }
-  .check { display: flex; gap: 0.5rem; align-items: center; font-weight: 400; }
-  fieldset { display: grid; gap: 0.5rem; border: 1px solid #cad3cb; border-radius: 0.375rem; }
-  button:disabled { opacity: 0.4; cursor: default; }
-</style>
+</div>
+</section>

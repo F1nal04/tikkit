@@ -1,4 +1,9 @@
 <script lang="ts">
+  import { Input } from '#lib/components/ui/input/index.ts'
+  import { Label } from '#lib/components/ui/label/index.ts'
+  import { NativeSelect, NativeSelectOption } from '#lib/components/ui/native-select/index.ts'
+  import { Textarea } from '#lib/components/ui/textarea/index.ts'
+
   type Option = { value: string; label: string }
   type Props = {
     label: string
@@ -21,18 +26,18 @@
 </script>
 
 <div class="field">
-  <label for={name}>{label}</label>
+  <Label for={name}>{label}</Label>
   {#if options}
-    <select id={name} {name} {required} bind:value aria-invalid={!!error} aria-describedby={describedBy}>
-      {#each options as option (option.value)}<option value={option.value}>{option.label}</option>{/each}
-    </select>
+    <NativeSelect id={name} {name} {required} bind:value aria-invalid={!!error} aria-describedby={describedBy}>
+      {#each options as option (option.value)}<NativeSelectOption value={option.value}>{option.label}</NativeSelectOption>{/each}
+    </NativeSelect>
   {:else if multiline}
-    <textarea id={name} {name} {required} rows="6" bind:value aria-invalid={!!error} aria-describedby={describedBy}></textarea>
+    <Textarea id={name} {name} {required} rows={6} bind:value aria-invalid={!!error} aria-describedby={describedBy} />
   {:else}
-    <input
+    <Input
       id={name}
       {name}
-      {type}
+      type={type as 'text'}
       {autocomplete}
       {required}
       bind:value

@@ -146,7 +146,7 @@
 <svelte:head><title>{s.title}</title></svelte:head>
 
 <h1>{s.title}</h1>
-<p>{s.intro}</p>
+<p class="text-muted-foreground">{s.intro}</p>
 {#if error}
   <ErrorSummary
     title={errorText(t, error)}
@@ -158,19 +158,19 @@
 {/if}
 {#if notice}<Alert kind="success">{notice}</Alert>{/if}
 
-<section aria-labelledby="policy-heading">
+<section aria-labelledby="policy-heading" class="bg-card mt-6 grid gap-4 rounded-xl border p-5 shadow-xs sm:p-6 [&>h2]:m-0 [&>p]:m-0">
   <h2 id="policy-heading">{s.policy}</h2>
   <p class="hint">{fill(s.policyHint, { min: limits.min_days, max: number.format(limits.max_days), audit: limits.audit_min_days })}</p>
-  <form onsubmit={save} novalidate aria-busy={busy === 'save'}>
-    <div class="periods" oninput={() => (preview = null)}>
+  <form onsubmit={save} novalidate aria-busy={busy === 'save'} class="max-w-2xl">
+    <div class="periods grid gap-4" oninput={() => (preview = null)}>
       {#each PERIODS as key (key)}
         <Field name={key} type="number" label={s.periods[key]} hint={s.periodHints[key]} bind:value={form[key]} error={fieldText(t, fields[key]?.[0])} />
       {/each}
     </div>
     <label class="check"><input type="checkbox" bind:checked={automatic} />{s.automatic}</label>
-    <p class="hint">{s.automaticHint}</p>
+    <p class="hint -mt-2 mb-0">{s.automaticHint}</p>
     {#if needsConfirm && !shown}
-      <p class="hint" data-testid="needs-preview">{s.automaticNeedsPreview}</p>
+      <p class="hint m-0" data-testid="needs-preview">{s.automaticNeedsPreview}</p>
     {:else if needsConfirm}
       <Field name="save_confirm" label={fill(s.typeToConfirm, { word: CONFIRM })} hint={s.automaticConfirmHint} autocomplete="off" bind:value={saveConfirm} error={fieldText(t, fields.confirm?.[0])} />
     {/if}
@@ -182,22 +182,22 @@
 </section>
 
 {#if shown}
-  <section aria-labelledby="preview-heading" data-testid="preview">
+  <section aria-labelledby="preview-heading" data-testid="preview" class="mt-8 grid gap-3 [&>h2]:m-0 [&>p]:m-0">
     <h2 id="preview-heading">{s.previewTitle}</h2>
     <p>{totalOf(shown.affected) === 0 ? s.previewNothing : fill(s.previewIntro, { time: when(shown.as_of) })}</p>
     <Table caption={s.previewTitle} empty="" isEmpty={false}>
       {#snippet head()}
-        <tr><th scope="col">{s.category}</th><th scope="col">{s.affected}</th></tr>
+        <tr><th scope="col">{s.category}</th><th scope="col" class="measure">{s.affected}</th></tr>
       {/snippet}
       {#each COUNTS as key (key)}
-        <tr data-count={key}><th scope="row">{s.counts[key]}</th><td>{number.format(shown.affected[key])}</td></tr>
+        <tr data-count={key}><th scope="row">{s.counts[key]}</th><td class="measure tabular-nums">{number.format(shown.affected[key])}</td></tr>
       {/each}
     </Table>
     <p class="hint">{s.previewHint}</p>
   </section>
 {/if}
 
-<section aria-labelledby="run-heading">
+<section aria-labelledby="run-heading" class="mt-8 grid gap-3 [&>h2]:m-0 [&>p]:m-0">
   <h2 id="run-heading">{s.run}</h2>
   {#if dirty}
     <p>{s.runDirty}</p>
@@ -210,9 +210,9 @@
     <p>{s.runNeedsPreview}</p>
   {:else}
     <p>{s.runHint}</p>
-    <form onsubmit={start} novalidate aria-busy={busy === 'run'}>
+    <form onsubmit={start} novalidate aria-busy={busy === 'run'} class="bg-card max-w-2xl rounded-xl border p-5 shadow-xs sm:p-6">
       <Field name="run_confirm" label={fill(s.typeToConfirm, { word: CONFIRM })} autocomplete="off" bind:value={runConfirm} error={fieldText(t, fields.confirm?.[0])} />
-      <div class="actions"><button type="submit" disabled={!!busy || runConfirm !== CONFIRM}>{s.runNow}</button></div>
+      <div class="actions"><button type="submit" class="bg-destructive hover:bg-destructive/90 dark:bg-destructive/60 text-white" disabled={!!busy || runConfirm !== CONFIRM}>{s.runNow}</button></div>
     </form>
   {/if}
 
@@ -222,33 +222,33 @@
         <th scope="col">{s.started_at}</th>
         <th scope="col">{s.startedBy}</th>
         <th scope="col">{s.state}</th>
-        {#each COUNTS as key (key)}<th scope="col">{s.counts[key]}</th>{/each}
+        {#each COUNTS as key (key)}<th scope="col" class="measure">{s.counts[key]}</th>{/each}
       </tr>
     {/snippet}
     {#each data.retention.runs as run (run.id)}
       <tr data-run={run.state}>
         <td><time datetime={run.created_at}>{when(run.created_at)}</time></td>
-        <td>{run.requested_by ? (run.requested_by_username ?? run.requested_by) : s.automaticRun}</td>
+        <td class="text-muted-foreground">{run.requested_by ? (run.requested_by_username ?? run.requested_by) : s.automaticRun}</td>
         <td>{s.states[run.state]}</td>
-        {#each COUNTS as key (key)}<td>{number.format(run.deleted[key])}</td>{/each}
+        {#each COUNTS as key (key)}<td class="measure tabular-nums">{number.format(run.deleted[key])}</td>{/each}
       </tr>
     {/each}
   </Table>
 </section>
 
-<section aria-labelledby="person-heading">
+<section aria-labelledby="person-heading" class="bg-card mt-6 grid gap-4 rounded-xl border p-5 shadow-xs sm:p-6 [&>h2]:m-0 [&>p]:m-0">
   <h2 id="person-heading">{s.person}</h2>
-  <p>{s.personIntro}</p>
-  <form onsubmit={find} novalidate class="inline" aria-busy={busy === 'find'}>
+  <p class="text-muted-foreground">{s.personIntro}</p>
+  <form onsubmit={find} novalidate class="flex max-w-2xl flex-wrap items-end gap-3 [&>.field]:min-w-48 [&>.field]:flex-1" aria-busy={busy === 'find'}>
     <Field name="lookup" label={s.username} autocomplete="off" bind:value={lookup} />
     <div class="actions"><button type="submit" class="secondary" disabled={!!busy || lookup.trim() === ''}>{s.find}</button></div>
   </form>
 
   {#if account}
-    <div data-testid="account">
-      <h3>{account.username} <small>({t.roles[account.role]}, {account.anonymized_at ? s.isAnonymized : account.is_active ? s.isActive : s.isInactive})</small></h3>
-      <small class="id">{account.account_id}</small>
-      <dl>
+    <div data-testid="account" class="grid max-w-2xl gap-4 border-t pt-4">
+      <h3 class="m-0">{account.username} <small class="text-muted-foreground font-normal">({t.roles[account.role]}, {account.anonymized_at ? s.isAnonymized : account.is_active ? s.isActive : s.isInactive})</small></h3>
+      <small class="id -mt-3 block">{account.account_id}</small>
+      <dl class="m-0 grid max-w-md grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-2 text-sm [&_dd]:text-end [&_dd]:tabular-nums">
         <dt>{s.stored.tickets}</dt><dd>{number.format(account.tickets)}</dd>
         <dt>{s.stored.openTickets}</dt><dd>{number.format(account.open_tickets)}</dd>
         <dt>{s.stored.finalTickets}</dt><dd>{number.format(account.final_tickets_with_content)}</dd>
@@ -258,35 +258,25 @@
         <dt>{s.stored.auditEvents}</dt><dd>{number.format(account.audit_events)}</dd>
       </dl>
       <Field name="typed_username" label={s.typeUsername} hint={s.typeUsernameHint} autocomplete="off" bind:value={typed} error={fieldText(t, fields.username?.[0])} />
-      <div class="actions"><button type="button" onclick={download} disabled={!!busy || typed.trim() === ''}>{s.export}</button></div>
-      <p class="hint">{s.exportHint}</p>
+      <div class="actions"><button type="button" class="secondary" onclick={download} disabled={!!busy || typed.trim() === ''}>{s.export}</button></div>
+      <p class="hint -mt-2 mb-0">{s.exportHint}</p>
 
-      <h3>{s.anonymize}</h3>
+      <h3 class="mt-2 mb-0">{s.anonymize}</h3>
       {#if account.anonymized_at}
-        <p>{s.alreadyAnonymized}</p>
+        <p class="m-0">{s.alreadyAnonymized}</p>
       {:else if account.is_active}
-        <p>{s.deactivateFirst} <a href="/admin/accounts">{t.nav.accounts}</a></p>
+        <p class="m-0">{s.deactivateFirst} <a href="/admin/accounts">{t.nav.accounts}</a></p>
       {:else}
-        <p>{s.anonymizeHint}</p>
+        <p class="m-0">{s.anonymizeHint}</p>
         <label class="check"><input type="checkbox" bind:checked={purge} />{s.purgeContent}</label>
-        {#if account.open_tickets > 0}<p class="hint">{s.openStay}</p>{/if}
+        {#if account.open_tickets > 0}<p class="hint m-0">{s.openStay}</p>{/if}
         {#if fields.account}<Alert>{fieldText(t, fields.account[0])}</Alert>{/if}
-        <div class="actions"><button type="button" onclick={anonymize} disabled={!!busy || typed.trim() === ''}>{s.anonymizeNow}</button></div>
+        <div class="actions"><button type="button" class="bg-destructive hover:bg-destructive/90 dark:bg-destructive/60 text-white" onclick={anonymize} disabled={!!busy || typed.trim() === ''}>{s.anonymizeNow}</button></div>
       {/if}
     </div>
   {/if}
   {#if anonymized}
-    <p data-testid="anonymized">{fill(s.anonymizedAs, { username: anonymized.username })}</p>
+    <p data-testid="anonymized" class="m-0">{fill(s.anonymizedAs, { username: anonymized.username })}</p>
   {/if}
 </section>
 
-<style>
-  p { margin: 0; }
-  section { display: grid; gap: 0.75rem; margin-top: 1.5rem; }
-  form, .periods { display: grid; gap: 0.75rem; max-width: 42rem; }
-  .actions { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; }
-  dl { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: 0.25rem 1rem; margin: 0; max-width: 42rem; }
-  dd { margin: 0; }
-  .id { display: block; font-size: 0.8em; overflow-wrap: anywhere; }
-  h3 { margin: 0.5rem 0 0; }
-</style>

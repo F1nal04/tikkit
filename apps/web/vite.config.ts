@@ -1,6 +1,7 @@
 import adapter from '@sveltejs/adapter-node'
 import { sveltekit } from '@sveltejs/kit/vite'
 import { svelteTesting } from '@testing-library/svelte/vite'
+import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vitest/config'
 
 // Every page is rendered per request, so SvelteKit adds a fresh nonce to its own
@@ -28,7 +29,7 @@ const csp = {
 }
 
 export default defineConfig({
-  plugins: [sveltekit({ adapter: adapter(), csp }), svelteTesting()],
+  plugins: [tailwindcss(), sveltekit({ adapter: adapter(), csp }), svelteTesting()],
   server: {
     proxy: {
       '/api': {

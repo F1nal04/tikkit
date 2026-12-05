@@ -10,23 +10,22 @@
 <svelte:head><title>{t.teamsTitle}</title></svelte:head>
 
 <h1>{t.teamsTitle}</h1>
-<p>{t.separateAccounts}</p>
+<p class="text-muted-foreground">{t.separateAccounts}</p>
 <p class="hint">{t.leadProtection}</p>
-<h2>{t.createTeam}</h2>
-<TeamEditor accounts={data.accounts} locale={data.locale} />
+<div class="bg-card mt-6 max-w-2xl rounded-xl border p-5 shadow-xs sm:p-6">
+  <h2 class="mt-0">{t.createTeam}</h2>
+  <TeamEditor accounts={data.accounts} locale={data.locale} />
+</div>
 {#each data.teams as team (team.id)}
-  <section aria-label={team.name}>
-    <h2>{team.name} {#if team.archived}<small>({t.archived})</small>{/if}</h2>
+  <section aria-label={team.name} class="bg-card mt-6 max-w-2xl rounded-xl border p-5 shadow-xs sm:p-6">
+    <h2 class="mt-0">{team.name} {#if team.archived}<small class="text-muted-foreground font-normal">({t.archived})</small>{/if}</h2>
     {#key `${team.id}:${team.archived}:${team.lead_account_id}`}
       <TeamEditor {team} accounts={data.accounts} locale={data.locale} />
     {/key}
   </section>
-{:else}<p>{t.noTeams}</p>{/each}
-<p class="actions">
+{:else}<p class="text-muted-foreground mt-6">{t.noTeams}</p>{/each}
+<p class="actions mt-4">
   <a href="/admin/teams">{t.firstPage}</a>
   {#if data.nextCursor}<a href={`?cursor=${encodeURIComponent(data.nextCursor)}`}>{t.nextPage}</a>{/if}
 </p>
 
-<style>
-  section { border-top: 1px solid var(--line); margin-top: 1.5rem; }
-</style>

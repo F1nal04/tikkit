@@ -85,10 +85,11 @@
 <svelte:head><title>{t.accountsTitle}</title></svelte:head>
 
 <h1>{t.accountsTitle}</h1>
-<p class="hint">{t.separateAccounts}</p>
+<p class="text-muted-foreground">{t.separateAccounts}</p>
 
-<h2>{t.invite}</h2>
-<form onsubmit={createInvitation} novalidate aria-busy={busy}>
+<section class="bg-card mt-6 max-w-2xl rounded-xl border p-5 shadow-xs sm:p-6">
+<h2 class="mt-0">{t.invite}</h2>
+<form onsubmit={createInvitation} novalidate aria-busy={busy} >
   {#if error && errorOn === 'invite'}
     <ErrorSummary
       title={errorText(t, error)}
@@ -113,17 +114,24 @@
   <div class="actions"><button type="submit" disabled={busy}>{t.inviteCreate}</button></div>
 </form>
 {#if created}
-  <Alert kind="success">
-    <label>
-      {t.inviteLink}
-      <input readonly value={created.url} onfocus={(e) => e.currentTarget.select()} />
-    </label>
-    <button type="button" onclick={copy}>{t.copy}</button>
-    {#if error && errorOn === 'copy'}<ErrorSummary title={errorText(t, error)} />{/if}
-    {#if copied}<span>{t.copied}</span>{/if}
-    <p>{created.emailed ? t.inviteEmailed : t.inviteNotEmailed}</p>
-  </Alert>
+  <div class="mt-4">
+    <Alert kind="success">
+      <div class="grid gap-3">
+        <label class="grid gap-2 font-medium">
+          {t.inviteLink}
+          <input readonly value={created.url} onfocus={(e) => e.currentTarget.select()} />
+        </label>
+        <div class="actions">
+          <button type="button" class="secondary" onclick={copy}>{t.copy}</button>
+          {#if copied}<span>{t.copied}</span>{/if}
+        </div>
+        {#if error && errorOn === 'copy'}<ErrorSummary title={errorText(t, error)} />{/if}
+        <p class="m-0">{created.emailed ? t.inviteEmailed : t.inviteNotEmailed}</p>
+      </div>
+    </Alert>
+  </div>
 {/if}
+</section>
 
 <h2>{t.invitationHistory}</h2>
 {#if error && errorOn === 'list'}<ErrorSummary title={errorText(t, error)} />{/if}
@@ -138,7 +146,7 @@
   {/snippet}
   {#each data.invitations as i (i.id)}
     <tr>
-      <td>{i.username ?? '—'}{#if i.account_id}<br /><small>{i.account_id}</small>{/if}</td>
+      <td>{i.username ?? '—'}{#if i.account_id}<br /><small class="id">{i.account_id}</small>{/if}</td>
       <td>{t.roles[i.role]}</td>
       <td>{i.email ?? '—'}</td>
       <td>{t.invitationStatuses[i.status]}</td>
@@ -154,16 +162,20 @@
     </tr>
   {/each}
 </Table>
-<p class="actions">
+<p class="actions mt-3">
   <a href="/admin/accounts">{t.firstPage}</a>
   {#if data.invitationCursor}<a href={`?invitations=${encodeURIComponent(data.invitationCursor)}`}>{t.nextPage}</a>{/if}
 </p>
 
 <h2>{t.accountsTitle}</h2>
-{#each data.accounts as account (account.id)}
-  <AccountEditor {account} teams={data.teams} locale={data.locale} />
-{:else}<p>{t.noAccounts}</p>{/each}
-<p class="actions">
+{#if data.accounts.length}
+  <div class="bg-card divide-y rounded-xl border shadow-xs">
+    {#each data.accounts as account (account.id)}
+      <AccountEditor {account} teams={data.teams} locale={data.locale} />
+    {/each}
+  </div>
+{:else}<p class="text-muted-foreground">{t.noAccounts}</p>{/if}
+<p class="actions mt-3">
   <a href="/admin/accounts">{t.firstPage}</a>
   {#if data.accountCursor}<a href={`?accounts=${encodeURIComponent(data.accountCursor)}`}>{t.nextPage}</a>{/if}
 </p>

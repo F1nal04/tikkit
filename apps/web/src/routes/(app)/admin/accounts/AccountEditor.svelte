@@ -62,12 +62,22 @@
     )
 </script>
 
-<article aria-label={account.username}>
-  <h3>{account.username} <small>{t.roles[account.role]} · {account.is_active ? t.active : t.inactive}</small></h3>
-  <p>{account.email}<br /><small>{t.accountId}: {account.id}</small></p>
-  <details>
-    <summary>{t.editAccount}: {account.username}</summary>
-    <form onsubmit={save} novalidate aria-busy={busy}>
+<article aria-label={account.username} class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 px-4 py-4 sm:px-5">
+  <div class="min-w-0 flex-1 basis-64">
+    <h3 class="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 [overflow-wrap:anywhere]">
+      {account.username}
+      <small class="tag font-medium">{t.roles[account.role]} · {account.is_active ? t.active : t.inactive}</small>
+    </h3>
+    <p class="text-muted-foreground mt-1 mb-0 [overflow-wrap:anywhere]">
+      {account.email}<br /><small class="id">{t.accountId}: {account.id}</small>
+    </p>
+  </div>
+  <details class="group open:basis-full">
+    <summary
+      class="border-input bg-background hover:bg-accent inline-flex min-h-10 cursor-pointer list-none items-center rounded-md border px-4 text-sm font-medium shadow-xs [&::-webkit-details-marker]:hidden"
+      >{t.editAccount}: {account.username}</summary
+    >
+    <form onsubmit={save} novalidate aria-busy={busy} class="mt-4 max-w-2xl">
       {#if error}
         <ErrorSummary
           title={errorText(t, error)}
@@ -119,11 +129,3 @@
   </details>
 </article>
 
-<style>
-  article { padding: 1rem 0; border-top: 1px solid var(--line); }
-  h3 { margin: 0.25rem 0; overflow-wrap: anywhere; }
-  h3 small { display: block; font-size: 0.875rem; font-weight: 400; margin-top: 0.35rem; }
-  p { overflow-wrap: anywhere; }
-  form { padding-top: 1rem; max-width: 36rem; }
-  summary { cursor: pointer; text-decoration: underline; text-underline-offset: 0.25em; }
-</style>

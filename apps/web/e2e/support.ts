@@ -35,3 +35,21 @@ export async function signIn(page: Page, username: string, language = 'English')
   await expect(page).not.toHaveURL(/\/login/)
   await expect(page.getByRole('main')).toBeVisible()
 }
+
+/** The account menu (behind the initials in the header) holds the profile link, language, and sign out. */
+export async function openAccountMenu(page: Page) {
+  const button = page.getByRole('button', { name: /^(Account menu|Kontomenü)$/ })
+  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click()
+}
+
+export async function signOut(page: Page) {
+  await openAccountMenu(page)
+  await page.getByRole('button', { name: /^(Sign out|Abmelden)$/ }).click()
+  await expect(page).toHaveURL(/\/login/)
+}
+
+/** Admin pages are listed in the administration menu, which the header's Administration entry opens. */
+export async function openAdminPage(page: Page, name: string) {
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Administration' }).click()
+  await page.getByRole('navigation', { name: 'Administration menu' }).getByRole('link', { name, exact: true }).click()
+}

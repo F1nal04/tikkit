@@ -1,12 +1,12 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import { signIn } from './support'
+import { signIn, openAdminPage } from './support'
 
 test('an Admin sets periods, previews the deletion, and confirms a run by typing', async ({ page }) => {
   await signIn(page, 'admin')
-  await page.getByRole('link', { name: 'Data retention' }).click()
+  await openAdminPage(page, 'Data retention')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Data retention')
-  await expect(page.getByRole('link', { name: 'Data retention' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('navigation', { name: 'Administration menu' }).getByRole('link', { name: 'Data retention' })).toHaveAttribute('aria-current', 'page')
 
   // Conservative defaults: every period empty, nothing to delete, no run offered.
   for (const label of ['Unsubmitted drafts', 'Screenshots', 'AI inputs and suggestions', 'Ticket content', 'Audit log entries']) {

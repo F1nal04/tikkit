@@ -43,15 +43,15 @@
 <h1>{t.resetTitle}</h1>
 {#if done}
   <Alert kind="success">{t.resetDone}</Alert>
-  <p><a href="/login">{t.signIn}</a></p>
+  <p class="text-muted-foreground mt-6 mb-0 text-center text-sm"><a href="/login" class="text-muted-foreground hover:text-foreground">{t.signIn}</a></p>
 {:else}
-  <form onsubmit={submit} novalidate>
+  <form onsubmit={submit} novalidate class="mt-6">
     {#if error}
       <ErrorSummary
         title={errorText(t, error)}
         items={fieldError ? [{ id: 'new_password', label: t.newPassword, text: fieldText(t, fieldError) ?? '' }] : []}
       />
-      {#if expired}<p><a href="/forgot-password">{t.requestNewLink}</a></p>{/if}
+      {#if expired}<p class="m-0 text-sm"><a href="/forgot-password">{t.requestNewLink}</a></p>{/if}
     {/if}
     <Field
       label={t.newPassword}
@@ -63,6 +63,6 @@
       hint={t.passwordHint}
       error={fieldText(t, fieldError)}
     />
-    <button type="submit" disabled={busy}>{t.resetSubmit}</button>
+    <button type="submit" disabled={busy} class="mt-2 w-full">{t.resetSubmit}</button>
   </form>
 {/if}
