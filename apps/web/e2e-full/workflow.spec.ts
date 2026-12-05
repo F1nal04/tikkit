@@ -97,7 +97,19 @@ async function credentials(page: Page, username: string, locale: Locale, include
   await page.getByLabel(t.password, { exact: true }).fill(password)
 }
 
+// Language and sign-out live in the account menu behind the initials in the header.
+async function openAccountMenu(page: Page) {
+  const menu = page.getByRole('button', { name: /^(Account menu|Kontomenü)$/ })
+  if ((await menu.getAttribute('aria-expanded')) !== 'true') await menu.click()
+}
+
+async function signOut(page: Page, locale: Locale) {
+  await openAccountMenu(page)
+  await button(page, labels[locale].signOut).click()
+}
+
 async function switchLanguage(page: Page, from: Locale, to: Locale) {
+  await openAccountMenu(page)
   await page.getByLabel(labels[from].language, { exact: true }).selectOption(to)
   await expect(page.locator('html')).toHaveAttribute('lang', to)
 }
@@ -180,7 +192,7 @@ test('fresh deployment carries human and AI requests through the real portal', a
         await credentials(invited, username, locale, true)
         await button(invited, labels[locale].invite).click()
         await expect(invited).not.toHaveURL(/\/invite\//)
-        await button(invited, labels[locale].signOut).click()
+        await signOut(invited, locale)
         await expect(invited).toHaveURL(/\/login/)
         await credentials(invited, username, locale)
         await button(invited, labels[locale].signIn).click()
