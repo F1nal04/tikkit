@@ -26,7 +26,7 @@ cargo clippy --locked --all-targets -- -D warnings     # must be warning-free; C
 cargo fmt --all
 ```
 
-Database (PostgreSQL 17, see `docs/schema.md`):
+Database (PostgreSQL 19, see `docs/schema.md`):
 
 ```sh
 docker compose -f docker-compose.dev.yml up -d --wait   # dev Postgres on 127.0.0.1:5432

@@ -177,7 +177,7 @@ response-header timeout is 75 seconds, allowing the API's 60-second request
 deadline to expire first.
 
 The database has its own internal network with the API, and uses the pinned
-PostgreSQL 17 image. Its probe connects over TCP with the application login
+PostgreSQL 19 image. Its probe connects over TCP with the application login
 after cluster initialization. The API probe checks both `/api/health`
 (process liveness) and `/api/ready` (database and exact migration history).
 The web probe asks the Node server for the setup page or its redirect.
@@ -286,7 +286,35 @@ together) into fresh volumes with the previous versions and secret settings
 before switching traffic back. This restore loses writes after the backup.
 Keep the newer volumes for investigation. Never edit migration history to
 force a rollback. A PostgreSQL **major** upgrade requires a separate
-database upgrade/restore procedure.
+database upgrade/restore procedure ([below](#postgresql-17-to-19)).
+
+### PostgreSQL 17 to 19
+
+The reference stack moved from PostgreSQL 17 to 19. Data files belong to one
+major version, and the 19 image mounts `postgres-data` at `/var/lib/postgresql`
+(its data lives in `19/docker` below it) instead of `/var/lib/postgresql/data`.
+Started on a volume from 17, the 19 container exits with an error that points to
+`pg_upgrade`; it never initializes an empty database over the old data. Move
+the data with a backup and an [isolated restore](backup-restore.md#isolated-restore),
+which keeps the old project untouched for rollback:
+
+1. With the **current** Compose files and images, stop writers
+   (`compose stop proxy web api`), take an on-demand backup with the sidecar,
+   and copy it off the host. A PostgreSQL 17 dump restores into 19.
+2. Update the Compose files, overlays and `ops/` scripts to the release that
+   uses PostgreSQL 19, and rebuild the backup sidecar image: it now carries the
+   PostgreSQL 19 client tools, because `pg_dump` refuses a server newer than
+   itself.
+3. Restore the backup with `ops/backup/restore.sh` into a **new** project name
+   (for example `--project tikkit19`) and work through the
+   [post-restore checklist](backup-restore.md#post-restore-checklist-before-any-live-work).
+4. Stop the old project without removing its volumes (`compose down`, no
+   `--volumes`), then go live from the new project as in
+   [Going live after a recovery](backup-restore.md#going-live-after-a-recovery),
+   with `-p tikkit19` in place of `-p tikkit`. Use that project name from now on.
+5. Keep the old project's volumes until the new one is verified. To roll back,
+   stop the new project and start the old one with the previous Compose files and
+   images; writes made after the backup exist only in the new project.
 
 ### Restore to fresh volumes
 

@@ -43,7 +43,7 @@ without OCI revision labels; see criterion 1.
 | Host | Apple M4 Pro developer workstation, 14 cores, 48 GiB RAM, macOS 27.0.1 (arm64). Shared with other work during the run. |
 | Docker | Docker Desktop, Engine 29.8.2, Compose v5.6.0. The Docker VM had 14 vCPU and 7.75 GiB RAM. Images ran as `linux/arm64`. |
 | Toolchain | Bun 1.4.3, Node 24.13.0, Rust 1.99.0, cargo-audit 0.22.2, Playwright Chromium from the repository's lockfile |
-| Database for the test suites | PostgreSQL 17 (`docker-compose.dev.yml`), one database per test |
+| Database for the test suites | PostgreSQL 19 (`docker-compose.dev.yml`), one database per test |
 | Compose projects used | `tikkit-m4-52` (install guide, ports 18944/18980), `tikkit-m4-52-restore` (18945/18981), `tikkit-m4-52-ai` (18946/18982), `tikkit-m4-52-drill` and `-drill-restore` (18950/18951), plus the fixed projects of the repository's own scripts: `tikkit-m4-48` (`ops/compose/workflows.sh`) and `tikkit-m4-50` (`ops/load`). All were removed afterwards with their volumes, networks and locally built images. |
 
 Published release images are `linux/amd64`. This run executed ARM64 builds of

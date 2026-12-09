@@ -1,7 +1,7 @@
 # Database schema
 
-PostgreSQL **17** is the supported server (pinned as `postgres:17.6` in
-`docker-compose.dev.yml`). Access is through `sqlx` with runtime-checked
+PostgreSQL **19** is the supported server (pinned as `postgres:19.0-bookworm` in
+`docker-compose.dev.yml`, CI and `docker-compose.prod.example.yml`). Access is through `sqlx` with runtime-checked
 queries; no `DATABASE_URL` is needed at compile time.
 
 Migrations live in `apps/api/migrations/` as `NNNN_description.sql`, are

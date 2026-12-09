@@ -12,7 +12,7 @@ Dockerfiles and `docker-compose.prod.example.yml`.
 | Frontend (`apps/web`) | **SvelteKit 3** with **Svelte 5** and TypeScript, built with Vite 8 and `@sveltejs/adapter-node` 6. Pages render on the server, then hydrate for client navigation. It has no server endpoints and no form actions with business logic. English and German strings live in `src/lib/i18n/`. |
 | Backend (`apps/api`) | Rust crate `tikkit-api`: **Axum 0.8** on Tokio with SQLx. It owns authentication, authorization, validation, persistence and every business rule under `/api/*`. The durable background jobs (AI attempts, notification outbox, resolution-confirmation timeouts, retention) run inside this one process. |
 | API client (`packages/api-client`) | TypeScript types and client generated from `apps/api/openapi.json`. Checks fail if they drift. |
-| Database | PostgreSQL 17. Migrations are embedded in the API and applied at startup (or with `api migrate`). |
+| Database | PostgreSQL 19. Migrations are embedded in the API and applied at startup (or with `api migrate`). |
 | Files | Private screenshot volume, read only by the API. |
 
 The monorepo uses Bun workspaces and Turborepo. Rust stays authoritative: the
