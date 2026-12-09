@@ -3,7 +3,7 @@ name: tikkit-dev
 
 services:
   postgres:
-    image: postgres:17.6
+    image: postgres:19.0-bookworm@sha256:f8b826440669ad283328d2ac8326682539eddd91867904ad5abf4ec19269d241
     environment:
       POSTGRES_DB: tikkit
       POSTGRES_USER: tikkit
@@ -11,7 +11,7 @@ services:
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      - postgres-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U tikkit -d tikkit"]
       interval: 2s

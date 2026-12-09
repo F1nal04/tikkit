@@ -35,7 +35,7 @@ Cargo downloads and compiles Rust dependencies on the first run.
 
 ## Database
 
-The API needs PostgreSQL 17. For development, start the pinned container and
+The API needs PostgreSQL 19. For development, start the pinned container and
 copy the example environment (the API loads `.env` from the repository root):
 
 ```sh
@@ -43,6 +43,10 @@ docker compose -f docker-compose.dev.yml up -d --wait
 cp .env.example .env
 # then replace both CHANGE_ME values in .env with `openssl rand -base64 32` output
 ```
+
+A dev database created with an earlier PostgreSQL major does not start on the
+19 image. Its data is disposable: recreate it with
+`docker compose -f docker-compose.dev.yml down --volumes` before `up`.
 
 All API settings, probes (`/api/health`, `/api/ready`) and graceful shutdown are
 described in [docs/configuration.md](docs/configuration.md); the production

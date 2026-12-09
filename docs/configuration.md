@@ -9,7 +9,7 @@ name the variable and the fix but never echo values.
 
 | Variable | Required | Default | Meaning |
 | --- | --- | --- | --- |
-| `DATABASE_URL` | yes | | `postgres://user:password@host:5432/db`. PostgreSQL 17. |
+| `DATABASE_URL` | yes | | `postgres://user:password@host:5432/db`. PostgreSQL 19. |
 | `PUBLIC_ORIGIN` | yes | | Origin users open, e.g. `https://help.example.com` (no path). Used for links in mail, cookies, HSTS, and as the CSRF anchor: a browser request that changes something is refused (`403 csrf_rejected`) unless its `Origin` is exactly this value, so the portal must be opened under this address (in development `http://localhost:3000`, not `127.0.0.1` or a LAN address). Must be `https://` in production. |
 | `SESSION_SECRET` | yes | | At least 32 random bytes, base64 or hex. `openssl rand -base64 32`. |
 | `ENCRYPTION_KEY` | yes | | Exactly 32 random bytes, base64 or hex. Encrypts stored AI/SMTP credentials. Back it up separately from database backups; losing it makes those credentials unreadable. |

@@ -277,7 +277,7 @@ table, the trigger, and these functions. Someone who can run DDL as that role,
 or a superuser, can replace a function or disable the trigger; no trigger can
 stop its owner. Running the application under a separate role that does not
 own the schema would close that gap. It is optional hardening and not part of
-this feature. PostgreSQL 17 is pinned; a change to the `PG_CONTEXT` format in a
+this feature. PostgreSQL 19 is pinned; a change to the `PG_CONTEXT` format in a
 later major version would make the guard refuse the three functions (fail
 closed), which the tests in `apps/api/tests/audit.rs` would catch.
 

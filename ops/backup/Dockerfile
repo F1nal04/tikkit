@@ -1,8 +1,8 @@
 # Backup and restore tooling for the reference Compose deployment: POSIX shell,
-# the PostgreSQL 17 client tools and age. No other runtime. The image holds no
+# the PostgreSQL 19 client tools and age. No other runtime. The image holds no
 # private key: it encrypts to public recipients only.
-FROM alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
-RUN apk add --no-cache age postgresql17-client busybox-extras \
+FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+RUN apk add --no-cache age postgresql19-client busybox-extras \
     && addgroup -g 10001 tikkit \
     && adduser -D -H -u 10001 -G tikkit tikkit \
     && install -d -m 0700 -o tikkit -g tikkit /backups \

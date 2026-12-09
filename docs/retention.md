@@ -220,7 +220,7 @@ can write: plain SQL as that role can insert a retention run (it is audited by
 trigger, and it authorizes only what its periods and a non-future clock cover)
 or mark an account as anonymized. Running the application under a role that
 does not own the schema would close the DDL gap; it is optional hardening and
-not part of this feature. PostgreSQL 17 is pinned; a change to the `PG_CONTEXT`
+not part of this feature. PostgreSQL 19 is pinned; a change to the `PG_CONTEXT`
 format in a later major version would make the guards refuse the routines
 (fail closed), which `apps/api/tests/retention.rs` would catch.
 

@@ -11,14 +11,14 @@ measured numbers.
 
 Everything here is optional to run but not optional to decide: an operator who
 skips it has chosen "no backups". Nothing needs a paid service. The tooling is
-POSIX shell, the PostgreSQL 17 client tools and [age](https://age-encryption.org)
+POSIX shell, the PostgreSQL 19 client tools and [age](https://age-encryption.org)
 in one small image built from [ops/backup](../ops/backup).
 
 ## What is and is not backed up
 
 | In every backup (encrypted) | Not in a backup (keep it elsewhere) |
 |---|---|
-| A PostgreSQL 17 custom-format dump of the `tikkit` database | `ENCRYPTION_KEY`, `SESSION_SECRET`, `POSTGRES_PASSWORD`, `TIKKIT_DB_PASSWORD` |
+| A PostgreSQL custom-format dump of the `tikkit` database | `ENCRYPTION_KEY`, `SESSION_SECRET`, `POSTGRES_PASSWORD`, `TIKKIT_DB_PASSWORD` |
 | Every screenshot file | The backup decryption key (age identity) |
 | The non-secret deployment configuration: the Compose files, `Caddyfile`, `init-postgres.sql`, and `deployment.env` with `PUBLIC_HOST`, the two image references and the port/bind settings | Caddy's TLS state (certificates are issued again), Prometheus data, container logs |
 | An encrypted manifest: backup time, migration version, ticket and screenshot counts, SHA-256 of every stream and of every screenshot file | |
