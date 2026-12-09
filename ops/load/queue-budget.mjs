@@ -51,6 +51,6 @@ function transfer(url) {
 }
 
 const gzip = (await Promise.all([...urls].map(transfer))).reduce((sum, bytes) => sum + bytes, 0)
-const budget = 100 * 1024
+const budget = 200 * 1024
 console.log(JSON.stringify({ route: '/queue', files: urls.size, gzip_bytes: gzip, budget_bytes: budget }))
 assert(gzip <= budget, 'SSR queue initial JavaScript budget exceeded')

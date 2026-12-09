@@ -60,7 +60,7 @@ every three seconds. Aim for at least 95 samples per Admin endpoint.
 | 10,000-row audit CSV | 1,500 / 2,500 / 4,000 |
 
 The original endpoint targets still apply to the other groups. The cold
-queue's SSR entry JavaScript budget is 100 KiB and the total client gzip
+queue's SSR entry JavaScript budget is 200 KiB and the total client gzip
 budget is 200 KiB. Recovery probes use the steady queue read and direct
 submission p99 targets when PostgreSQL is reachable.
 

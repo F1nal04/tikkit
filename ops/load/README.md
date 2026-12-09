@@ -43,7 +43,7 @@ bun install --frozen-lockfile
 - `ops/load/run.sh smoke` uses two lanes, 12 requesters, 12 historical tickets,
   and five seconds. The existing Compose CI job enables the private SMTP
   probe, gates all browser gzip JavaScript at 200 KiB, and checks the queue
-  SSR preload and bootstrap JavaScript at 100 KiB. Raise a budget deliberately
+  SSR preload and bootstrap JavaScript at 200 KiB. Raise a budget deliberately
   in the same PR that needs the increase and include the before/after sizes.
   Full profile, fault injection and browser timing are manual.
 
