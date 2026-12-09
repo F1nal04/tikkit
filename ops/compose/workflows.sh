@@ -92,7 +92,7 @@ stack run --rm --no-deps api migrate
 stack up -d --wait --wait-timeout 120
 stack cp proxy:/data/caddy/pki/authorities/local/root.crt "$work/portal-ca.crt"
 ready
-curl -fsS --cacert "$work/portal-ca.crt" "$base/setup" | grep -q 'Set up Tikkit'
+curl -fsS --cacert "$work/portal-ca.crt" "$base/setup" | grep 'Set up Tikkit' >/dev/null # not -q: an early exit fails curl under pipefail
 # The API and its provider peer must only have internal networks.
 for service in api provider; do
   for network in $(docker inspect --format '{{range $name, $_ := .NetworkSettings.Networks}}{{println $name}}{{end}}' "$(stack ps -q "$service")"); do

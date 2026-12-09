@@ -1,8 +1,9 @@
 # CI
 
-`.github/workflows/ci.yml` has five jobs. They run in parallel on every pull
-request targeting `main`, including Dependabot and release PRs, and on every
-push to `main`:
+`.github/workflows/ci.yml` has seven jobs. They run on every pull request
+targeting `main`, including Dependabot and release PRs, and on every push to
+`main`. All run in parallel except `compose` and `compose-drill`, which start
+once `images` has built the production images:
 
 | Job | Runs |
 |---|---|
@@ -10,7 +11,9 @@ push to `main`:
 | `api-release` | `bun run build --filter=@tikkit/api` (`cargo build --release --locked`). |
 | `workflows` | `bun run test:e2e:full` against a fresh PostgreSQL database, real API/worker router, built web app, and loopback AI/SMTP stubs. Separate jobs run complete English and German workflows. |
 | `web` | For `@tikkit/web` and `@tikkit/api-client`: check (svelte-kit sync + svelte-check), `vite build`, vitest, then `bun run test:e2e` (Playwright against the production build and a stub API). |
-| `compose` | Builds both production images, starts PostgreSQL, applies migrations, and checks TLS, readiness, SSR, and security headers on pages, API responses and assets. It verifies rejected hosts and login origins, request-ID replacement, and client-address spoofing protection. It recreates the stack to test both durable volumes, then verifies rejection and readiness reporting for an unknown migration. It runs the reduced [backup and restore drill](backup-restore.md#restore-drill) in its own Compose projects, then runs the full portal workflow through Caddy in a fresh isolated project. That run uses an HTTPS provider stub and verifies data across recreation of the application containers. The `api` job also checks and unit-tests the backup alert rules with `promtool`. |
+| `images` | Builds both production images with Buildx and passes them to `compose` and `compose-drill` as the one-day `compose-images` artifact. The layer cache lives in the GitHub Actions cache (scopes `compose-web` and `compose-api`) and only runs on `main` write to it. The API Dockerfile compiles the dependencies in their own layer, so a source-only change reuses them. |
+| `compose` | Loads the images, starts PostgreSQL, applies migrations, and checks TLS, readiness, SSR, and security headers on pages, API responses and assets. It verifies rejected hosts and login origins, request-ID replacement, and client-address spoofing protection. It recreates the stack to test both durable volumes, then verifies rejection and readiness reporting for an unknown migration. It then runs the full portal workflow through Caddy in a fresh isolated project. That run uses an HTTPS provider stub and verifies data across recreation of the application containers. The `api` job also checks and unit-tests the backup alert rules with `promtool`. |
+| `compose-drill` | Loads the images and runs the reduced [backup and restore drill](backup-restore.md#restore-drill) in its own Compose projects. |
 
 `.github/workflows/security.yml` has one more job, `audit` (dependency
 advisories and the secret scan); see [security-scanning.md](security-scanning.md).
@@ -20,11 +23,12 @@ as the `playwright` artifact. The `workflows` job uploads its traces, videos, sc
 
 The Bun version comes from `packageManager` in the root `package.json`. Node is
 24, and Rust is pinned in the workflow. Actions are pinned to commit SHAs, and
-Dependabot updates them.
+Dependabot updates them. Jobs that drive a browser install Chromium through
+`.github/actions/playwright`, which caches it per Playwright version.
 
 ## Required status checks
 
-The required checks should be **`api`**, **`api-release`**, **`web`**, and **`compose`**. Renaming one
+The required checks should be **`api`**, **`api-release`**, **`web`**, **`compose`**, and **`compose-drill`**. Renaming one
 of these jobs breaks branch protection: the old name stays "expected" forever
 and every pull request to `main` is blocked.
 
@@ -32,10 +36,11 @@ and every pull request to `main` is blocked.
 without any change in the repository, and would then block every merge.
 
 The existing `main` protection has `api`, `api-release`, and `web`.
-The repository owner needs to add `compose` after GitHub has recorded it
-on a run. Open **Settings → Branches → main → Edit → Require status checks
-to pass before merging** and select `compose` from GitHub Actions. Keep
-the existing three checks.
+The repository owner needs to add `compose` and `compose-drill` after GitHub
+has recorded them on a run. Open **Settings → Branches → main → Edit → Require
+status checks to pass before merging** and select both from GitHub Actions.
+Keep the existing three checks. (`images` needs no entry: both of them fail
+when it does.)
 
 ## Release images
 
