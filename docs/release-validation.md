@@ -428,7 +428,7 @@ empty).
 | Part | Finding |
 | --- | --- |
 | `release-please-config.json`, `.release-please-manifest.json` | Manifest mode, components `web` (`apps/web`, node) and `api` (`apps/api`, rust) at 0.1.0, tags `web-vX.Y.Z` and `api-vX.Y.Z`, `cargo-workspace` plugin. |
-| `.github/workflows/release-please.yml` | Runs on pushes to `main` in environment `release` with a GitHub App token, then calls the image workflow for each tag it created. Top-level `permissions: {}`. |
+| `.github/workflows/release-please.yml` | Runs on pushes to `main` in environment `release` with the `RELEASE_PLEASE_TOKEN` personal access token, then calls the image workflow for each tag it created. Top-level `permissions: {}`. |
 | `.github/workflows/release-images.yml` | Reusable and manually dispatchable. Refuses anything but `main` and a matching `web-v`/`api-v` tag, resolves the tag to a commit that must be an ancestor of `origin/main`, runs `ci.yml` on that exact revision, then publishes in environment `release`, refusing an existing registry tag and aborting when absence cannot be confirmed. `linux/amd64`, provenance `mode=max`, OCI source, revision and version labels. |
 | `.github/workflows/ci.yml` | Accepts `workflow_call` with `component` and `revision`. |
 | Pins | Actions are pinned to commit SHAs; `actionlint` reports nothing. |
