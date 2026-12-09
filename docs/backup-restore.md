@@ -650,7 +650,7 @@ What it does and checks:
    returns `500`).
 
 `DRILL_MODE=reduced` skips the two restores of the failure simulations, which
-is what CI runs (the reduced-drill step of the `compose` job in the
+is what CI runs (the `compose-drill` job in the
 [release pipeline](ci.md)). `DRILL_BULK_MB=1024` adds about that much data to
 the database and the volume so the durations can be extrapolated.
 `DRILL_OLD_API_IMAGE` additionally checks that a real older API image is refused.
