@@ -234,7 +234,7 @@ async function fillAndSubmit(page: Page, lang: Lang) {
   await page.waitForLoadState('networkidle')
   await page.getByLabel(de ? 'Kategorie' : 'Category').selectOption({ label: 'Software' })
   await page.getByLabel('Program').selectOption({ label: 'Word' })
-  await page.getByLabel(de ? 'Betreff' : 'Subject').fill('Word crashes')
+  await page.getByLabel(de ? 'Betreff' : 'Subject', { exact: true }).fill('Word crashes')
   await page.getByLabel(de ? 'Beschreibung' : 'Description').fill('It closes on startup.')
   await page.getByLabel(de ? 'Priorität' : 'Priority', { exact: true }).selectOption({ label: 'High' })
   await page.getByLabel(de ? 'Screenshots hinzufügen' : 'Add screenshots').setInputFiles({
@@ -367,7 +367,7 @@ async function scanStates(page: Page, lang: Lang) {
   await expect(page.getByLabel(de ? 'Kategorie' : 'Category')).toHaveAttribute('aria-invalid', 'true')
   await state('ticket form validation')
 
-  await page.getByLabel(de ? 'Betreff' : 'Subject').fill('Draft to discard')
+  await page.getByLabel(de ? 'Betreff' : 'Subject', { exact: true }).fill('Draft to discard')
   await expect(page.getByText(/Draft saved at|Entwurf um/)).toBeVisible()
   await page.reload()
   await page.getByRole('button', { name: de ? /Entwurf verwerfen/ : /Discard draft/ }).click()
@@ -467,7 +467,7 @@ test('a stored suggestion keeps its own language when the interface language cha
   await page.goto('/tickets/new')
   await page.getByLabel('Category').selectOption({ label: 'Software' })
   await page.getByLabel('Program').selectOption({ label: 'Word' })
-  await page.getByLabel('Subject').fill('Word crashes')
+  await page.getByLabel('Subject', { exact: true }).fill('Word crashes')
   await page.getByLabel('Description').fill('It closes on startup.')
   await page.getByLabel('Priority', { exact: true }).selectOption({ label: 'High' })
   await page.getByRole('button', { name: 'Submit request' }).click()
@@ -503,8 +503,12 @@ test('each queue change is announced, including the second and third', async ({ 
       return response.status
     }, reference)
     expect(status).toBe(200)
-    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
-    await expect(live).toHaveAttribute('data-updates', String(reference))
+    // `poll` drops a visibility event while the previous refresh is still running, so nudge
+    // until this change is picked up; a refresh without a change does not count as an update.
+    await expect(async () => {
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+      await expect(live).toHaveAttribute('data-updates', String(reference), { timeout: 1_000 })
+    }).toPass()
     await expect(live).toHaveText('The queue was updated.')
   }
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
@@ -596,7 +600,7 @@ test('reduced motion stops every animation', async ({ page }) => {
   await page.goto('/tickets/new')
   await page.getByLabel('Category').selectOption({ label: 'Software' })
   await page.getByLabel('Program').selectOption({ label: 'Word' })
-  await page.getByLabel('Subject').fill('Word crashes')
+  await page.getByLabel('Subject', { exact: true }).fill('Word crashes')
   await page.getByLabel('Description').fill('It closes on startup.')
   await page.getByLabel('Priority', { exact: true }).selectOption({ label: 'High' })
   await page.getByRole('button', { name: 'Submit request' }).click()

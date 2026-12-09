@@ -16,6 +16,11 @@ const web = (url: string, apiOrigin: string) => ({
 export default defineConfig({
   testDir: 'e2e',
   forbidOnly: !!process.env.CI,
+  // The stub API keeps all state per session cookie, so tests run in parallel, even
+  // within one file (the per-language/viewport a11y scans are the longest tests).
+  fullyParallel: true,
+  // GitHub's hosted Linux runners for public repos have 4 vCPUs; the default would use 2.
+  workers: process.env.CI ? 4 : undefined,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: WEB,
