@@ -90,19 +90,19 @@ Configure these settings before enabling releases:
    reviewers and disable administrator bypass if releases should require
    manual approval. Both automatic and manual publication use this environment.
    See [GitHub's environment settings](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
-2. Create and install a dedicated GitHub App on this repository only, with
-   repository permissions **Contents**, **Pull requests**, and **Issues**
-   set to read and write. In the `release` environment, put the client ID
-   in variable `RELEASE_APP_CLIENT_ID` and the private key in secret
-   `RELEASE_APP_PRIVATE_KEY`. Release Please uses a short-lived installation
-   token so its release PRs trigger regular CI. Keep this key in the
-   environment and rotate it if compromised.
+2. Create a fine-grained personal access token with access to this
+   repository only and repository permissions **Contents**, **Pull requests**,
+   and **Issues** set to read and write. Store it in repository secret
+   `RELEASE_PLEASE_TOKEN`. Release Please uses it instead of `GITHUB_TOKEN` so
+   its release PRs trigger regular CI. Give it an expiry, renew it before it
+   lapses, and rotate it if compromised.
 3. Under **Settings → Rules → Rulesets**, create an **Active** tag ruleset
    for both `web-v*` and `api-v*` with **Restrict creations** and the
-   dedicated GitHub App as the only bypass actor. Create a second **Active**
-   tag ruleset with the same patterns, **Restrict updates** and **Restrict
-   deletions**, and an empty bypass list. Splitting the rules lets the App
-   create release tags while the update and deletion rules still apply to it.
+   **Repository admin** role (the token owner's role) as the only bypass
+   actor. Create a second **Active** tag ruleset with the same patterns,
+   **Restrict updates** and **Restrict deletions**, and an empty bypass list.
+   Splitting the rules lets the token create release tags while the update
+   and deletion rules still apply to it.
    See [GitHub's tag rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository).
 4. In the two GHCR package settings, grant this repository Actions write
    access if needed and remove other package writers. Make the packages
