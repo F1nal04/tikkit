@@ -18,9 +18,9 @@ use crate::{
     AppState,
     api::{ApiError, FieldErrors, Json, Language, Page, Pagination, Path, Query, Role},
     auth::{
-        Account, Auth, Client, CurrentUser, audit, blocking, check_password, check_username,
-        create_session, end_presented_session, hash_password, ident, ident_str, load_account,
-        new_token, revoke_all_sessions, signed_in, token_hash, unique_violation, valid_email,
+        Account, Auth, Client, CurrentUser, audit, check_password, check_username, create_session,
+        end_presented_session, hash_password, hashing, ident, ident_str, load_account, new_token,
+        revoke_all_sessions, signed_in, token_hash, unique_violation, valid_email,
     },
     authz::{Permission, require_permission},
     mail::{self, OutboundMessage},
@@ -485,7 +485,7 @@ pub async fn accept_invitation(
         return Err(ApiError::Validation(errors));
     }
     let password = body.password;
-    let hash = blocking(move || hash_password(&password)).await?;
+    let hash = hashing(move || hash_password(&password)).await?;
 
     let mut tx = state.pool.begin().await?;
     // The row lock makes a concurrent acceptance wait, then re-check and miss.
@@ -727,7 +727,7 @@ pub async fn reset_password(
     check_password(&body.new_password, &username.trim().to_lowercase())
         .map_err(|code| field_error("new_password", code))?;
     let password = body.new_password;
-    let hash = blocking(move || hash_password(&password)).await?;
+    let hash = hashing(move || hash_password(&password)).await?;
     sqlx::query("UPDATE accounts SET password_hash = $2 WHERE id = $1")
         .bind(account_id)
         .bind(&hash)

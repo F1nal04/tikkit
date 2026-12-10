@@ -33,6 +33,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::PgExecutor;
 use time::OffsetDateTime;
+use tokio::sync::Semaphore;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -168,6 +169,17 @@ pub struct Auth {
 #[derive(Default)]
 struct Limiter(Mutex<HashMap<String, (Instant, u32)>>);
 
+/// A credential attempt counted by [`Auth::begin_attempt`]. It stays counted
+/// as a failure unless [`Auth::attempt_succeeded`] takes it back. Dropping it
+/// deliberately gives nothing back: a request that fails, errors, times out or
+/// is cancelled by its client after the reservation has spent its attempt, so
+/// hanging up before the answer buys no extra guesses.
+#[must_use = "an attempt stays counted as a failure unless `attempt_succeeded` takes it back"]
+pub(crate) struct Attempt {
+    keys: [String; 3],
+    windows: [Instant; 3],
+}
+
 impl Auth {
     pub fn new(settings: Settings) -> Self {
         Self {
@@ -203,23 +215,47 @@ impl Limiter {
         Ok(())
     }
 
-    /// Refuses without counting when the window already holds `max`.
-    fn check(&self, key: &str, max: u32) -> Result<(), ApiError> {
-        let now = Instant::now();
-        let table = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        match table.get(key) {
-            Some(&(start, count)) if now - start < LIMIT_WINDOW && count >= max => {
-                Err(ApiError::RateLimited(Self::left(start, now)))
-            }
-            _ => Ok(()),
-        }
-    }
-
-    /// Counts without deciding (a failure recorded after the fact).
-    fn count(&self, key: String) {
+    /// Counts one request against every key, or none of them: refuses without
+    /// counting when the window of a key with a budget already holds it (a key
+    /// with `None` is counted but never refuses). Check and count happen under
+    /// one lock, so requests arriving together cannot all see the same free
+    /// slot. Returns the window each count went into, for [`Limiter::refund`].
+    fn reserve<const N: usize>(
+        &self,
+        keys: &[String; N],
+        budgets: [Option<u32>; N],
+    ) -> Result<[Instant; N], ApiError> {
         let now = Instant::now();
         let mut table = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        *Self::entry(&mut table, key, now).1 += 1;
+        for (key, max) in keys.iter().zip(budgets) {
+            if let (Some(max), Some(&(start, count))) = (max, table.get(key))
+                && now - start < LIMIT_WINDOW
+                && count >= max
+            {
+                return Err(ApiError::RateLimited(Self::left(start, now)));
+            }
+        }
+        let mut windows = [now; N];
+        for (key, window) in keys.iter().zip(&mut windows) {
+            let (start, count) = Self::entry(&mut table, key.clone(), now);
+            *count += 1;
+            *window = *start;
+        }
+        Ok(windows)
+    }
+
+    /// Gives a [`Limiter::reserve`] back. A count is only taken out of the
+    /// window it went into: once that window has expired or was evicted, the
+    /// counter belongs to later requests and stays as it is.
+    fn refund<const N: usize>(&self, keys: &[String; N], windows: [Instant; N]) {
+        let mut table = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        for (key, window) in keys.iter().zip(windows) {
+            if let Some((start, count)) = table.get_mut(key)
+                && *start == window
+            {
+                *count = count.saturating_sub(1);
+            }
+        }
     }
 
     /// The live counter for `key`. A full table first drops expired windows,
@@ -268,42 +304,41 @@ impl Auth {
         self.hit(format!("{scope}:ip:{}", client.network()), LIMIT_PER_IP)
     }
 
-    /// Every request counts (setup, invitation acceptance, recovery): checked
-    /// like [`Auth::check_attempt`], then recorded like a failure.
+    /// Every request counts (setup, invitation acceptance, recovery): an
+    /// attempt that is never given back.
     pub(crate) fn limit_attempt(
         &self,
         scope: &str,
         client: &Client,
         username: &str,
     ) -> Result<(), ApiError> {
-        self.check_attempt(scope, client, username)?;
-        self.record_failure(scope, client, username);
-        Ok(())
+        self.begin_attempt(scope, client, username).map(drop)
     }
 
-    /// Whether a credential attempt may proceed. Counts nothing, so only
-    /// failures ([`Auth::record_failure`]) spend the budgets, and answers the
-    /// same for known and unknown usernames.
-    pub(crate) fn check_attempt(
+    /// Reserves one credential attempt in every budget it belongs to, before
+    /// any lookup or password verification, and answers the same for known
+    /// and unknown usernames. The attempt is counted from here on, so requests
+    /// arriving together share the budgets instead of each seeing them unspent;
+    /// [`Auth::attempt_succeeded`] gives it back, which leaves only failures
+    /// counted. A refused attempt counts nothing.
+    pub(crate) fn begin_attempt(
         &self,
         scope: &str,
         client: &Client,
         username: &str,
-    ) -> Result<(), ApiError> {
-        let [ip, pair, user] = attempt_keys(scope, client, username);
-        self.attempts.check(&ip, LIMIT_PER_IP)?;
-        self.attempts.check(&pair, LIMIT_PER_USERNAME_AND_IP)?;
-        if !self.is_known_good(client, username) {
-            self.attempts.check(&user, LIMIT_PER_USERNAME)?;
-        }
-        Ok(())
+    ) -> Result<Attempt, ApiError> {
+        let keys = attempt_keys(scope, client, username);
+        // The username ceiling is always counted but does not refuse the
+        // account's own network.
+        let ceiling = (!self.is_known_good(client, username)).then_some(LIMIT_PER_USERNAME);
+        let budgets = [Some(LIMIT_PER_IP), Some(LIMIT_PER_USERNAME_AND_IP), ceiling];
+        let windows = self.attempts.reserve(&keys, budgets)?;
+        Ok(Attempt { keys, windows })
     }
 
-    /// One failed credential attempt against every budget it belongs to.
-    pub(crate) fn record_failure(&self, scope: &str, client: &Client, username: &str) {
-        for key in attempt_keys(scope, client, username) {
-            self.attempts.count(key);
-        }
+    /// The credentials were right: the attempt no longer counts.
+    pub(crate) fn attempt_succeeded(&self, attempt: Attempt) {
+        self.attempts.refund(&attempt.keys, attempt.windows);
     }
 
     /// A successful sign-in: this network is the account's own from now on.
@@ -690,7 +725,7 @@ pub async fn setup(
         return Err(ApiError::Validation(errors));
     }
     let password = body.password;
-    let hash = blocking(move || hash_password(&password)).await?;
+    let hash = hashing(move || hash_password(&password)).await?;
 
     let mut tx = state.pool.begin().await?;
     // The row lock makes concurrent attempts wait; all but one then match no row.
@@ -756,7 +791,7 @@ pub async fn login(
         .chars()
         .take(64)
         .collect();
-    auth.check_attempt("login", &client, &normalized)?;
+    let attempt = auth.begin_attempt("login", &client, &normalized)?;
     let found: Option<(Uuid, String, bool)> = sqlx::query_as(
         "SELECT id, password_hash, is_active FROM accounts WHERE username_normalized = $1",
     )
@@ -768,7 +803,7 @@ pub async fn login(
     // anonymized account's `!`), which would otherwise fail without any work.
     let (hash, usable) = verification_hash(found.as_ref().map(|f| f.1.as_str()));
     let password = body.password;
-    let verified = blocking(move || verify_password(&password, &hash)).await? && usable;
+    let verified = hashing(move || verify_password(&password, &hash)).await? && usable;
     let failure = match &found {
         None => Some("unknown_username"),
         Some(_) if !verified => Some("wrong_password"),
@@ -777,7 +812,7 @@ pub async fn login(
     };
     let subject = found.as_ref().map(|f| f.0);
     if let Some(reason) = failure {
-        auth.record_failure("login", &client, &normalized);
+        // The attempt reserved above stays counted.
         let metadata =
             // No typed username: for unknown users it may be a misplaced password.
             json!({ "reason": reason, "ip": client.ip });
@@ -785,6 +820,7 @@ pub async fn login(
         return Err(ApiError::InvalidCredentials);
     }
     let account_id = subject.expect("checked above");
+    auth.attempt_succeeded(attempt);
     auth.remember_success(&client, &normalized);
     let mut tx = state.pool.begin().await?;
     end_presented_session(&mut tx, &headers).await?;
@@ -846,8 +882,10 @@ pub async fn change_password(
     Json(body): Json<ChangePasswordRequest>,
 ) -> Result<Response, ApiError> {
     let username = user.account.username.to_lowercase();
-    auth.check_attempt("password", &client, &username)?;
+    let attempt = auth.begin_attempt("password", &client, &username)?;
     if let Err(code) = check_password(&body.new_password, &username) {
+        // Refused before the current password was looked at: not a guess.
+        auth.attempt_succeeded(attempt);
         return Err(ApiError::Validation(FieldErrors::from([(
             "new_password".into(),
             vec![code],
@@ -859,15 +897,16 @@ pub async fn change_password(
         .fetch_one(&state.pool)
         .await?;
     let (current, new) = (body.current_password, body.new_password);
-    let new_hash = blocking(move || verify_password(&current, &hash).then(|| hash_password(&new)))
+    // A wrong current password leaves the attempt reserved above counted.
+    let new_hash = hashing(move || verify_password(&current, &hash).then(|| hash_password(&new)))
         .await?
         .ok_or_else(|| {
-            auth.record_failure("password", &client, &username);
             ApiError::Validation(FieldErrors::from([(
                 "current_password".into(),
                 vec!["incorrect"],
             )]))
         })?;
+    auth.attempt_succeeded(attempt);
 
     let mut tx = state.pool.begin().await?;
     lock_active_account(&mut tx, account_id).await?;
@@ -1079,12 +1118,33 @@ pub(crate) fn unique_violation(error: sqlx::Error, field: &str) -> ApiError {
     }
 }
 
-pub(crate) async fn blocking<T: Send + 'static>(
+/// Password hashes and verifications running at once in this process. Argon2id
+/// with the default parameters takes about 19 MiB and one core for each, so an
+/// unbounded burst of sign-ins could exhaust both. Four keep the peak near
+/// 76 MiB and still serve far more sign-ins per second than the per-network
+/// budgets let any one client ask for; everything beyond waits in line.
+const HASHING_AT_ONCE: usize = 4;
+static HASHING: Semaphore = Semaphore::const_new(HASHING_AT_ONCE);
+
+/// Runs password hashing or verification (`f`) off the async threads, at most
+/// [`HASHING_AT_ONCE`] at a time. Every `hash_password` / `verify_password`
+/// call of a request handler goes through here.
+///
+/// The permit is acquired before the blocking job is queued and travels into
+/// it. A request that is cancelled or hits the deadline while waiting leaves
+/// the line without ever hashing; one that is cancelled after its job started
+/// keeps the permit until the job ends (spawn_blocking cannot abort), so the
+/// bound holds for the work actually running.
+pub(crate) async fn hashing<T: Send + 'static>(
     f: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, ApiError> {
-    tokio::task::spawn_blocking(f)
-        .await
-        .map_err(|_| ApiError::Internal)
+    let permit = HASHING.acquire().await.map_err(|_| ApiError::Internal)?;
+    tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        f()
+    })
+    .await
+    .map_err(|_| ApiError::Internal)
 }
 
 static DUMMY_HASH: LazyLock<String> = LazyLock::new(|| hash_password("dummy password for timing"));
@@ -1272,37 +1332,163 @@ mod tests {
         }
     }
 
+    /// One failed attempt: reserved and never given back.
+    fn fail(auth: &Auth, client: &Client, username: &str) {
+        drop(auth.begin_attempt("login", client, username).unwrap());
+    }
+
+    /// Whether an attempt would be let through, without spending anything.
+    fn allowed(auth: &Auth, client: &Client, username: &str) -> bool {
+        auth.begin_attempt("login", client, username)
+            .map(|attempt| auth.attempt_succeeded(attempt))
+            .is_ok()
+    }
+
     #[test]
     fn only_failures_count_and_each_network_has_its_own_budget() {
         let auth = Auth::new(Settings::default());
         let home = client("198.51.100.7");
         // Successful attempts never spend the budget.
         for _ in 0..50 {
-            assert!(auth.check_attempt("login", &home, "alice").is_ok());
+            let attempt = auth.begin_attempt("login", &home, "alice").unwrap();
+            auth.attempt_succeeded(attempt);
         }
         for _ in 0..LIMIT_PER_USERNAME_AND_IP {
-            assert!(auth.check_attempt("login", &home, "alice").is_ok());
-            auth.record_failure("login", &home, "alice");
+            fail(&auth, &home, "alice");
         }
         assert!(matches!(
-            auth.check_attempt("login", &home, "alice"),
+            auth.begin_attempt("login", &home, "alice"),
             Err(ApiError::RateLimited(s)) if (1..=60).contains(&s)
         ));
         // The same username from another network is unaffected.
-        assert!(
-            auth.check_attempt("login", &client("203.0.113.9"), "alice")
-                .is_ok()
-        );
+        assert!(allowed(&auth, &client("203.0.113.9"), "alice"));
         // Per network across usernames.
         let spray = client("192.0.2.1");
         for i in 0..LIMIT_PER_IP {
-            assert!(
-                auth.check_attempt("login", &spray, &format!("u{i}"))
-                    .is_ok()
-            );
-            auth.record_failure("login", &spray, &format!("u{i}"));
+            fail(&auth, &spray, &format!("u{i}"));
         }
-        assert!(auth.check_attempt("login", &spray, "fresh").is_err());
+        assert!(!allowed(&auth, &spray, "fresh"));
+    }
+
+    #[test]
+    fn attempts_are_reserved_before_they_are_decided() {
+        let auth = Auth::new(Settings::default());
+        let home = client("198.51.100.7");
+        // Attempts still being verified hold their slots: the next one is
+        // refused although nothing has failed yet.
+        let pending: Vec<Attempt> = (0..LIMIT_PER_USERNAME_AND_IP)
+            .map(|_| auth.begin_attempt("login", &home, "alice").unwrap())
+            .collect();
+        assert!(!allowed(&auth, &home, "alice"));
+        // The refused ones counted nothing: one success frees exactly one slot.
+        let mut pending = pending.into_iter();
+        auth.attempt_succeeded(pending.next().unwrap());
+        let retry = auth.begin_attempt("login", &home, "alice").unwrap();
+        assert!(!allowed(&auth, &home, "alice"));
+        // A dropped attempt (failure, error, cancelled request) stays counted.
+        drop(pending);
+        drop(retry);
+        assert!(!allowed(&auth, &home, "alice"));
+        let table = auth.attempts.0.lock().unwrap();
+        for key in attempt_keys("login", &home, "alice") {
+            assert_eq!(table[&key].1, LIMIT_PER_USERNAME_AND_IP, "{key}");
+        }
+    }
+
+    #[test]
+    fn a_reservation_spends_every_budget_or_none() {
+        let limiter = Limiter::default();
+        let keys = ["a".to_owned(), "b".to_owned(), "c".to_owned()];
+        let count = |key: &str| limiter.0.lock().unwrap().get(key).map(|e| e.1);
+        let first = limiter.reserve(&keys, [Some(2), Some(1), None]).unwrap();
+        assert!(matches!(
+            limiter.reserve(&keys, [Some(2), Some(1), None]),
+            Err(ApiError::RateLimited(s)) if (1..=60).contains(&s)
+        ));
+        assert_eq!(
+            (count("a"), count("b"), count("c")),
+            (Some(1), Some(1), Some(1)),
+            "a refusal by one key counts in none"
+        );
+        // A key without a budget is counted but never refuses.
+        for _ in 0..5 {
+            limiter
+                .reserve(&["x".to_owned(), "c".to_owned()], [Some(9), None])
+                .unwrap();
+        }
+        assert_eq!(count("c"), Some(6));
+
+        limiter.refund(&keys, first);
+        assert_eq!(
+            (count("a"), count("b"), count("c")),
+            (Some(0), Some(0), Some(5))
+        );
+        assert!(limiter.reserve(&keys, [Some(2), Some(1), None]).is_ok());
+
+        // A refund never reaches into a window it was not counted in.
+        let stale = limiter.reserve(&["w".to_owned()], [Some(5)]).unwrap();
+        {
+            let mut table = limiter.0.lock().unwrap();
+            *table.get_mut("w").unwrap() = (Instant::now(), 3);
+        }
+        limiter.refund(&["w".to_owned()], stale);
+        limiter.refund(&["gone".to_owned()], stale);
+        assert_eq!((count("w"), count("gone")), (Some(3), None));
+        // Nor below zero.
+        let once = limiter.reserve(&["z".to_owned()], [Some(5)]).unwrap();
+        limiter.refund(&["z".to_owned()], once);
+        limiter.refund(&["z".to_owned()], once);
+        assert_eq!(count("z"), Some(0));
+    }
+
+    #[test]
+    fn concurrent_attempts_share_one_budget() {
+        let auth = Auth::new(Settings::default());
+        let home = client("198.51.100.7");
+        let start = std::sync::Barrier::new(32);
+        let reserved: usize = std::thread::scope(|scope| {
+            let threads: Vec<_> = (0..32)
+                .map(|_| {
+                    scope.spawn(|| {
+                        start.wait();
+                        // Held, not given back: as if every verification were
+                        // still running.
+                        auth.begin_attempt("login", &home, "alice")
+                            .map(std::mem::forget)
+                            .is_ok()
+                    })
+                })
+                .collect();
+            threads
+                .into_iter()
+                .filter_map(|t| t.join().unwrap().then_some(()))
+                .count()
+        });
+        assert_eq!(reserved, LIMIT_PER_USERNAME_AND_IP as usize);
+    }
+
+    #[test]
+    fn hashing_is_bounded_and_a_cancelled_waiter_never_hashes() {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap()
+            .block_on(async {
+                // Other tests of this binary hash too: take every permit.
+                let all = HASHING.acquire_many(HASHING_AT_ONCE as u32).await.unwrap();
+                let ran = Arc::new(std::sync::atomic::AtomicBool::new(false));
+                let flag = ran.clone();
+                let mut waiting = Box::pin(hashing(move || {
+                    flag.store(true, std::sync::atomic::Ordering::SeqCst)
+                }));
+                let poll = tokio::time::timeout(Duration::from_millis(50), &mut waiting).await;
+                assert!(poll.is_err(), "no permit, no hashing");
+                // The request gives up while waiting, then capacity returns.
+                drop(waiting);
+                drop(all);
+                hashing(|| ()).await.unwrap();
+                assert!(!ran.load(std::sync::atomic::Ordering::SeqCst));
+            });
     }
 
     #[test]
@@ -1310,14 +1496,11 @@ mod tests {
         let auth = Auth::new(Settings::default());
         for i in 0..LIMIT_PER_IP {
             let rotating = client(&format!("2001:db8:1:2::{:x}", i + 1));
-            auth.record_failure("login", &rotating, &format!("u{i}"));
+            fail(&auth, &rotating, &format!("u{i}"));
         }
         let same_64 = client("2001:db8:1:2:ffff::1");
-        assert!(auth.check_attempt("login", &same_64, "another").is_err());
-        assert!(
-            auth.check_attempt("login", &client("2001:db8:1:3::1"), "another")
-                .is_ok()
-        );
+        assert!(!allowed(&auth, &same_64, "another"));
+        assert!(allowed(&auth, &client("2001:db8:1:3::1"), "another"));
         assert_eq!(
             client("2001:db8:1:2:aaaa::1").network(),
             "2001:db8:1:2::/64"
@@ -1341,25 +1524,28 @@ mod tests {
         // Many networks, each within its own budgets, exhaust the username ceiling.
         for i in 0..LIMIT_PER_USERNAME {
             let attacker = client(&format!("203.0.113.{}", i % 200 + 1));
-            auth.record_failure("login", &attacker, "alice");
+            fail(&auth, &attacker, "alice");
         }
-        assert!(
-            auth.check_attempt("login", &client("192.0.2.200"), "alice")
-                .is_err()
+        assert!(!allowed(&auth, &client("192.0.2.200"), "alice"));
+        assert!(allowed(&auth, &home, "alice"), "known-good network");
+        // The owner's own attempts are still counted there, and given back.
+        let before = auth.attempts.0.lock().unwrap()["login:user:alice"].1;
+        let own = auth.begin_attempt("login", &home, "alice").unwrap();
+        assert_eq!(
+            auth.attempts.0.lock().unwrap()["login:user:alice"].1,
+            before + 1
         );
-        assert!(
-            auth.check_attempt("login", &home, "alice").is_ok(),
-            "known-good network"
+        auth.attempt_succeeded(own);
+        assert_eq!(
+            auth.attempts.0.lock().unwrap()["login:user:alice"].1,
+            before
         );
         // The ceiling applies to unknown usernames exactly like known ones.
         for i in 0..LIMIT_PER_USERNAME {
             let attacker = client(&format!("203.0.113.{}", i % 200 + 1));
-            auth.record_failure("login", &attacker, "nobody");
+            fail(&auth, &attacker, "nobody");
         }
-        assert!(
-            auth.check_attempt("login", &client("192.0.2.200"), "nobody")
-                .is_err()
-        );
+        assert!(!allowed(&auth, &client("192.0.2.200"), "nobody"));
     }
 
     #[test]

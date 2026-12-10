@@ -68,6 +68,15 @@ per client network (an IPv4 address or an IPv6 /64), 5 per minute per
 username from one network, and 30 per minute per username from all networks
 together, a ceiling that does not apply to a network the account signed in
 from successfully in the last 30 days ([security.md](security.md#bounded-resource-use)).
+A sign-in or password change is counted when it arrives, before any lookup or
+password verification, and taken out again when the credentials turn out
+right (`Auth::begin_attempt` / `attempt_succeeded`). Requests that arrive
+together therefore share the budget: a burst of guesses gets as many
+passwords verified as the budget has room for, the rest are refused. An
+attempt whose request fails, errors, times out, or is dropped by the client
+stays counted. Password hashing and verification run at most four at a time
+per process (`auth::hashing`); further requests wait, and one that gives up
+while waiting never hashes.
 The checks run before any account lookup, so known and unknown usernames are
 answered alike. The token endpoints (`/api/invitations/lookup`,
 `/api/auth/recovery/reset`) allow 10 per minute per client IP, else `429 rate_limited` with `Retry-After`.
