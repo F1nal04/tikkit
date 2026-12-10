@@ -307,7 +307,9 @@ See [troubleshooting](troubleshooting.md#smtp-test-fails-or-no-email-arrives).
 
 The first release accepts screenshots only: static **PNG, JPEG or WebP**, at most 10
 MiB each, 10 per ticket, at most 16,384 px per side and 40 megapixels. Animated
-images, SVG, PDF, archives and other files are rejected. Files are stored in the
+images, SVG, PDF, archives and other files are rejected. Images are re-encoded
+before they are stored; a stored file is at most 32 MiB, and an upload that
+would exceed that is rejected. Files are stored in the
 private `screenshots-data` volume (never publicly addressable), served only through
 the portal after an access check, and **backed up together with the database**.
 Public-reply images follow the ticket's visibility; internal-note images are

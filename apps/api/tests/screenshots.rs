@@ -7,7 +7,10 @@ use axum::{
     extract::ConnectInfo,
     http::{HeaderMap, Request, StatusCode},
 };
-use image::{DynamicImage, ImageFormat, RgbaImage};
+use image::{
+    DynamicImage, ImageFormat, RgbaImage,
+    codecs::png::{CompressionType, FilterType, PngEncoder},
+};
 use serde_json::{Value, json};
 use tikkit_api::{AppState, screenshots};
 use tower::ServiceExt;
@@ -316,6 +319,79 @@ async fn each_supported_format_is_decoded_reencoded_and_served_safely() {
     let id = r.json()["id"].as_str().unwrap().to_owned();
     let stored = std::fs::read(screenshot_dir(&w.db.pool).join(&id)).unwrap();
     assert!(!stored.windows(10).any(|s| s == b"GPS-SECRET"));
+}
+
+/// A PNG whose rows are rotated copies of one noise row. Ordinary deflate
+/// shrinks it about 100:1; the fast compression used for stored PNGs leaves it
+/// almost raw. Returns the upload and the raw pixel size.
+fn amplifying_png(width: u32, height: u32) -> (Vec<u8>, usize) {
+    let row_len = width as usize * 8;
+    let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+    let noise: Vec<u16> = (0..row_len / 2)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state as u16
+        })
+        .collect();
+    let samples: Vec<u16> = (0..height as usize)
+        .flat_map(|y| {
+            let (head, tail) = noise.split_at((y * 4) % noise.len());
+            tail.iter().chain(head).copied().collect::<Vec<u16>>()
+        })
+        .collect();
+    let image = image::ImageBuffer::<image::Rgba<u16>, _>::from_raw(width, height, samples);
+    let mut out = Vec::new();
+    DynamicImage::ImageRgba16(image.unwrap())
+        .write_with_encoder(PngEncoder::new_with_quality(
+            &mut out,
+            CompressionType::Default,
+            FilterType::NoFilter,
+        ))
+        .unwrap();
+    (out, row_len * height as usize)
+}
+
+#[tokio::test]
+async fn a_png_that_grows_when_reencoded_is_stored_within_the_stored_size_cap() {
+    let Some(w) = world().await else { return };
+    // 35 MB of pixels in an upload of about 0.3 MB: stored almost raw before the cap.
+    let (bytes, raw_size) = amplifying_png(2440, 1800);
+    assert!(raw_size > screenshots::MAX_STORED_BYTES);
+    assert!(bytes.len() < 1024 * 1024, "{}", bytes.len());
+    let uploaded = bytes.len() as u64;
+    let r = upload(&w.app, &w.requester, "big.png", "image/png", bytes).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.json());
+    let meta = r.json();
+    let stored = meta["byte_size"].as_u64().unwrap();
+    assert!(stored <= screenshots::MAX_STORED_BYTES as u64, "{stored}");
+    assert!(stored <= 2 * uploaded, "{stored} stored for {uploaded}");
+    assert_eq!(
+        (meta["width"].as_i64(), meta["height"].as_i64()),
+        (Some(2440), Some(1800))
+    );
+    let id = meta["id"].as_str().unwrap();
+    let path = screenshot_dir(&w.db.pool).join(id);
+    assert_eq!(std::fs::metadata(&path).unwrap().len(), stored);
+
+    let preview = format!("/api/screenshots/{id}/preview");
+    let r = raw(&w.app, "GET", &preview, &w.requester, None).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.header("content-length"), stored.to_string());
+    assert_eq!(r.body.len() as u64, stored);
+
+    // A file stored before the cap can be larger. It is streamed, never read
+    // whole, so it is still served.
+    let legacy = screenshots::MAX_STORED_BYTES as u64 + 1;
+    std::fs::File::create(&path)
+        .unwrap()
+        .set_len(legacy)
+        .unwrap();
+    let r = raw(&w.app, "GET", &preview, &w.requester, None).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.header("content-length"), legacy.to_string());
+    assert_eq!(r.body.len() as u64, legacy);
 }
 
 #[tokio::test]

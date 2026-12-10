@@ -35,10 +35,13 @@ The upload is untrusted. In order:
    lossless). Only pixels and the ICC colour profile survive: EXIF/GPS, text
    chunks, XMP, comments, and trailing data are dropped. Width/height/size
    describe the stored file.
-6. The filename keeps only its base name, letters, digits, space, `-_.()`
+6. The stored file is at most 32 MiB (`MAX_STORED_BYTES`), whatever the upload
+   re-encodes to; see [Stored size](#stored-size). A result over it is
+   `file: stored_too_large` and nothing is stored.
+7. The filename keeps only its base name, letters, digits, space, `-_.()`
    (others become `_`), at most 100 characters, plus the canonical extension
    (`png`, `jpg`, `webp`); an empty name becomes `screenshot`.
-7. An account may hold 50 unattached uploads (`file: too_many`). A per-account
+8. An account may hold 50 unattached uploads (`file: too_many`). A per-account
    database lock serializes the count and insert across API processes.
 
 Storage writes a temp file, fsyncs it, renames it to `SCREENSHOT_DIR/<id>`,
@@ -47,6 +50,45 @@ is `500 internal` with no row; a failed database write leaves an unreferenced fi
 commit acknowledgement never causes deletion of a possibly committed file.
 Rows never point at partial files. Uploads and deletions record `screenshot_uploaded` / `screenshot_deleted` audit events (ID,
 type, size; no filename or bytes).
+
+### Stored size
+
+Re-encoding can make a file larger than its upload, so the 10 MiB body limit
+does not bound what is stored. Stored PNGs use fast compression, which leaves
+some images almost raw that ordinary deflate shrinks 100:1 (a 2.8 MB PNG of 40
+megapixels at 16 bits per channel re-encoded to 320 MB). A lossy WebP stored
+lossless and a low-quality JPEG stored at quality 90 grow too.
+
+The stored file is therefore capped at 32 MiB, a little over three times the
+upload limit:
+
+- PNG is written through a streaming encoder into a size-limited buffer:
+  encoding stops at the cap, and at most 32 MiB of output is ever held. If
+  the fast result passes the cap, the image is encoded once more with ordinary
+  deflate (zlib level 4), which brings a PNG written by an ordinary encoder
+  back to roughly its upload size. Only if that also passes the cap is the
+  upload rejected.
+- JPEG is written into the same limited buffer and rejected when it passes it.
+- WebP is rejected when the lossless result passes the cap. The WebP encoder
+  builds its frame in memory before writing it, so here the cap bounds the
+  stored file but not the encoder's working memory (bounded by the pixel
+  limits and the two upload slots).
+
+The second PNG pass runs under the same upload slot as decoding. Measured on an
+Apple M-series core for the largest accepted image (40 megapixels, 16-bit
+RGBA, 320 MB of pixels): the fast pass takes 0.2 to 0.6 s and the second pass
+at most 2.3 s when it is cut off at the cap, 1.7 s when it just fits; a full
+uncapped level 4 pass over the slowest input measured took 4.9 s. Level 6 took
+up to 27 s on the same input, for results about a tenth smaller, which is why
+the retry uses level 4. An ordinary screenshot never reaches the second pass.
+
+Files stored before the cap existed are not rewritten and may be larger.
+Previews and downloads stream every file in 64 KiB chunks, so they are still
+served and no request holds a file in memory. The AI path hashes intake files
+in chunks at submission and does not load a file over the cap: such a ticket
+hands off to the general queue with the outcome `image_unavailable`
+([ai-attempts.md](ai-attempts.md)). To find such files:
+`SELECT id, ticket_id, byte_size FROM screenshots WHERE byte_size > 33554432`.
 
 ## Pending uploads, drafts, and submission
 
@@ -107,8 +149,10 @@ Responses carry the stored, validated type (never the client's),
 `X-Content-Type-Options: nosniff`, `Content-Disposition: inline|attachment;
 filename="…"; filename*=UTF-8''…`, `Content-Security-Policy: default-src
 'none'; frame-ancestors 'none'; sandbox`, `Cache-Control: private, no-store`,
-and `Cross-Origin-Resource-Policy: same-origin`. A record whose file is missing
-fails with `500 internal` and is logged.
+`Content-Length` (the size of the file on disk), and
+`Cross-Origin-Resource-Policy: same-origin`. The body is streamed from the file
+in 64 KiB chunks. A record whose file is missing fails with `500 internal` and
+is logged.
 
 Files are never published under a public URL, including for AI providers: the
 later AI integration reads authorized intake bytes through the backend.
