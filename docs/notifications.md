@@ -40,14 +40,24 @@ best-effort, outside this outbox (see [auth.md](auth.md#email-delivery)).
 
 ## Worker
 
-`notifications::worker_loop` (spawned in `main.rs`) calls `process_one` in a
-loop; `poll_loop` is the shared "drain, then sleep" loop that the auto-close worker
-(`autoclose::worker_loop`, [lifecycle.md](lifecycle.md#auto-close-worker)) reuses. `process_one` claims one due row with
-`FOR UPDATE SKIP LOCKED` and keeps the lock until the outcome is committed, so
-concurrent workers (or replicas) never handle a row twice. Each worker needs two
-pool connections while it sends. On SIGTERM `main.rs` calls `stop_workers`: each
-`poll_loop` returns after its current step (waited for up to 5 s), so a sent
-message records its idempotency key before the pool closes.
+`notifications::worker_loop` (spawned in `main.rs`) runs **one loop per
+channel** (`in_app` and `email`) inside one task; each calls `process_channel`,
+which claims only rows of its own channel. An email row waits for the relay
+inside its claim (up to `mail::SMTP_TIMEOUT`, 15 s), and a shared-queue event
+writes one email row per staff account, so a slow, hanging, or unreachable
+relay can keep the email loop busy for a long time and failed rows come back
+with backoff. None of that sits in front of in-app rows: their latency does not
+depend on the relay. `poll_loop` is the shared "drain, then sleep" loop that the
+auto-close worker (`autoclose::worker_loop`,
+[lifecycle.md](lifecycle.md#auto-close-worker)) reuses. A step claims one due
+row with `FOR UPDATE SKIP LOCKED` and keeps the lock until the outcome is
+committed, so the two loops, concurrent workers, or replicas never handle a row
+twice (`process_one` is the same step over both channels). The in-app loop
+holds one pool connection per step, the email loop two while it sends. Both
+loops report as the one `notifications` worker in logs and metrics. On SIGTERM
+`main.rs` calls `stop_workers`: each `poll_loop` returns after its current step
+(waited for up to 5 s), so a sent message records its idempotency key before
+the pool closes.
 
 At delivery the worker re-reads the account and the ticket (plain reads: no row
 locks are held while SMTP talks, so a slow relay never stalls portal writes),
@@ -63,7 +73,8 @@ Email uses `mail::deliver` with one SMTP try per row and the idempotency key
 accept a message before a timeout or crash prevents the receipt from committing.
 SMTP does not guarantee exactly-once delivery for that ambiguous outcome. Failures retry with 30 s doubling backoff
 (max 1 h) up to `MAX_ATTEMPTS` (8), then become `failed`. A failure never rolls
-back portal work; the in-app channel is independent of the email channel. The
+back portal work; the in-app channel is independent of the email channel, in
+outcome and in latency (separate loops, above). The
 stable error code is kept in `last_error`, logged, and SMTP failures also show on
 the Admin SMTP screen.
 
