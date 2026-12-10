@@ -128,7 +128,9 @@ failed requests. See [accessibility.md](accessibility.md). The config starts the
 API (`e2e/stub-api.mjs`, :4175; sign in as `requester`, `operator`, `specialist`,
 `lead`, or `admin` with `correct horse battery`; it also serves `/api/queue`, `/api/queue/counts`, and `/api/catalog` from fixed queue data; `e2e/support.ts` routes browser
 `/api` calls to it), and on :4174 pointing at a closed port for the
-API-unavailable state. No Rust build, database, or AI key is needed. Locally,
+API-unavailable state. `POST /api/test/outage` (`{ "mode": "503" | "drop" | null }`) makes
+the stub fail every other route for the caller's session, including `GET /api/auth/me`,
+which is how `recovery.spec.ts` covers an API restart under a signed-in page. No Rust build, database, or AI key is needed. Locally,
 already-running servers on those ports are reused. Failures keep a trace and
 screenshot in `apps/web/test-results/`; open a trace with
 `cd apps/web && bunx playwright show-trace <path>`.

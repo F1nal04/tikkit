@@ -10,6 +10,10 @@ const ROLES = { requester: 'user', requester2: 'user', operator: 'operator', spe
 const languages = {}
 // Live session tokens; POST /api/test/expire drops the caller's, like an expired session.
 const sessions = new Set()
+// Sessions for which the API is "down": POST /api/test/outage { mode: '503' | 'drop' | null }.
+// Every other route then answers 503 or drops the connection (status 0 for the client),
+// including GET /api/auth/me and GET /api/setup, as during an API or database restart.
+const outages = new Map()
 
 const reply = (res, status, body, headers = {}) => {
   res.writeHead(status, { 'content-type': 'application/json', ...headers })
@@ -368,6 +372,14 @@ createServer(async (req, res) => {
   const { pathname } = new URL(req.url, 'http://stub')
   const route = `${req.method} ${pathname}`
   if (route === 'GET /api/health') return reply(res, 200, { status: 'ok' })
+  if (route === 'POST /api/test/outage') {
+    const { mode } = await readBody(req)
+    if (mode) outages.set(tokenOf(req), mode)
+    else outages.delete(tokenOf(req))
+    return reply(res, 204)
+  }
+  const outage = tokenOf(req) && outages.get(tokenOf(req))
+  if (outage) return outage === 'drop' ? void req.socket.destroy() : fail(res, 503, 'unavailable')
   if (route === 'GET /api/setup') {
     const required = /(?:^|;\s*)tikkit_setup=1/.test(req.headers.cookie ?? '')
     return reply(res, 200, { setup_required: required })

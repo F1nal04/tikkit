@@ -9,5 +9,5 @@
 
 <!-- The description reads muted; the way home sits below it, quiet. -->
 <div class="[&>p:first-of-type]:text-muted-foreground [&>p:last-of-type]:mt-6 [&>p:last-of-type]:text-sm">
-  <ErrorView status={page.status} {locale} />
+  <ErrorView status={page.status} {locale} retry={page.url.pathname + page.url.search} />
 </div>

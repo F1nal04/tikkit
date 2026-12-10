@@ -1,5 +1,6 @@
 import { ApiError, createClient } from '@tikkit/api-client'
 import { parseQueue, queueQuery } from '#lib/queue.ts'
+import { apiUnavailable } from '#lib/rootSession.ts'
 import type { PageLoad } from './$types'
 
 export const load: PageLoad = async ({ fetch, parent, url }) => {
@@ -28,7 +29,7 @@ export const load: PageLoad = async ({ fetch, parent, url }) => {
     return { params, page, counts, catalog, views, options, searchError, unavailable: false as const }
   } catch (e) {
     // An unreachable or failing API keeps the page and offers a retry; 401/403/404 are real answers.
-    if (e instanceof ApiError && (e.status === 0 || e.status >= 500)) {
+    if (apiUnavailable(e)) {
       return { params, page: null, counts: null, catalog: null, views: null, options: null, searchError: null, unavailable: true as const }
     }
     throw e

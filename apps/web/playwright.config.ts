@@ -8,7 +8,8 @@ export const STUB = 'http://127.0.0.1:4175'
 
 const web = (url: string, apiOrigin: string) => ({
   command: 'node build/index.js',
-  url,
+  // A public page: `/` answers 503 while the API is unreachable, which is not "ready".
+  url: `${url}/login`,
   env: { HOST: '127.0.0.1', PORT: new URL(url).port, API_ORIGIN: apiOrigin },
   reuseExistingServer: !process.env.CI,
 })

@@ -569,6 +569,7 @@ export default {
     forbidden: { title: 'Access denied', text: 'You do not have access to this page.' },
     notFound: { title: 'Page not found', text: 'This page does not exist or is not available to you.' },
     generic: { title: 'Something went wrong', text: 'Please try again in a moment.' },
+    unavailable: { title: 'Service unavailable', retry: 'Try again' },
   },
   ai: {
     title: 'AI assistance',
