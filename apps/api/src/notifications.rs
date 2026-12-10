@@ -67,11 +67,34 @@ where
     }
 }
 
+/// A delivery channel of the outbox. Each has its own loop in [`worker_loop`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Channel {
+    InApp,
+    Email,
+}
+
+impl Channel {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::InApp => "in_app",
+            Self::Email => "email",
+        }
+    }
+}
+
+/// Runs one loop per channel until [`stop_workers`]. An email row waits for
+/// the relay inside its claim (up to `mail::SMTP_TIMEOUT`), so a slow or
+/// unreachable relay must not sit in front of in-app rows: each loop claims
+/// only its own channel. Both report as [`Worker::Notifications`].
 pub async fn worker_loop(state: AppState, settings: Settings) {
-    poll_loop(Worker::Notifications.label(), || {
-        process_one(&state.pool, &settings, &state.metrics)
-    })
-    .await
+    let run = |channel| {
+        let (state, settings) = (&state, &settings);
+        poll_loop(Worker::Notifications.label(), move || {
+            process_channel(&state.pool, settings, &state.metrics, channel)
+        })
+    };
+    tokio::join!(run(Channel::InApp), run(Channel::Email));
 }
 
 #[derive(sqlx::FromRow)]
@@ -213,8 +236,8 @@ enum Outcome {
     Failed(&'static str),
 }
 
-/// One bounded unit of work: claim a due row, deliver it, record the result.
-/// Returns whether a row was handled. The row lock is held until the result is
+/// One bounded unit of work: claim a due row of either channel, deliver it,
+/// record the result. Returns whether a row was handled. The row lock is held until the result is
 /// committed, so concurrent workers skip it. A durable SMTP receipt suppresses
 /// retries. If the relay accepts mail before the receipt commits, a crash
 /// can cause another delivery.
@@ -223,7 +246,27 @@ pub async fn process_one(
     settings: &Settings,
     metrics: &Metrics,
 ) -> Result<bool, ApiError> {
-    let result = process_job(pool, settings, metrics).await;
+    process(pool, settings, metrics, None).await
+}
+
+/// [`process_one`] for the rows of one channel only: what each loop of
+/// [`worker_loop`] runs. The channels claim disjoint rows.
+pub async fn process_channel(
+    pool: &PgPool,
+    settings: &Settings,
+    metrics: &Metrics,
+    channel: Channel,
+) -> Result<bool, ApiError> {
+    process(pool, settings, metrics, Some(channel)).await
+}
+
+async fn process(
+    pool: &PgPool,
+    settings: &Settings,
+    metrics: &Metrics,
+    channel: Option<Channel>,
+) -> Result<bool, ApiError> {
+    let result = process_job(pool, settings, metrics, channel).await;
     metrics.step(Worker::Notifications, result.is_ok());
     result
 }
@@ -232,14 +275,17 @@ async fn process_job(
     pool: &PgPool,
     settings: &Settings,
     metrics: &Metrics,
+    channel: Option<Channel>,
 ) -> Result<bool, ApiError> {
     let mut tx = pool.begin().await?;
     let job: Option<Job> = sqlx::query_as(
         "SELECT id, event_id, account_id, audience, channel, attempts,
                  (SELECT request_id FROM ticket_events WHERE id = event_id) AS request_id
          FROM notification_outbox WHERE status = 'pending' AND available_at <= clock_timestamp()
+           AND ($1::text IS NULL OR channel = $1)
          ORDER BY available_at, id LIMIT 1 FOR UPDATE SKIP LOCKED",
     )
+    .bind(channel.map(Channel::as_str))
     .fetch_optional(&mut *tx)
     .await?;
     let Some(job) = job else { return Ok(false) };

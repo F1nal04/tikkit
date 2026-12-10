@@ -1133,6 +1133,65 @@ async fn a_slow_relay_never_blocks_portal_writes() {
     worker.abort();
 }
 
+/// One ticket entering the shared queue fans out an email and an in-app row to
+/// every staff account. With a relay that accepts connections and never
+/// answers, each email row costs the worker `mail::SMTP_TIMEOUT` (15 s); the
+/// in-app rows must not wait behind them.
+#[tokio::test]
+async fn a_hanging_relay_does_not_delay_in_app_delivery() {
+    let Some(w) = world().await else { return };
+    let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    sqlx::query("UPDATE smtp_connection SET port = $1")
+        .bind(i32::from(silent.local_addr().unwrap().port()))
+        .execute(&w.db.pool)
+        .await
+        .unwrap();
+    let ticket = w.ticket("queued", None, None).await;
+    w.event(ticket, Some(w.requester), "skip_ai", json!({}))
+        .await;
+    // Every email row is due before every in-app row, as after a backlog of retries.
+    let emails = sqlx::query(
+        "UPDATE notification_outbox SET available_at = available_at - interval '1 hour'
+         WHERE channel = 'email'",
+    )
+    .execute(&w.db.pool)
+    .await
+    .unwrap()
+    .rows_affected();
+    assert_eq!(emails, 5, "one email row per staff account");
+    let in_app = "SELECT count(*) FROM notification_outbox WHERE channel = 'in_app'";
+    assert_eq!(
+        count(&w, &format!("{in_app} AND status = 'pending'")).await,
+        5
+    );
+
+    let worker = tokio::spawn(tikkit_api::notifications::worker_loop(
+        w.state.clone(),
+        w.settings.clone(),
+    ));
+    // The email loop is now waiting for the relay's greeting.
+    let (_held, _) = silent.accept().await.unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while count(&w, &format!("{in_app} AND status = 'sent'")).await < 5 {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("in-app rows are delivered while the relay hangs");
+    assert_eq!(w.inbox("op").await.len(), 1);
+    assert_eq!(
+        count(
+            &w,
+            "SELECT count(*) FROM notification_outbox WHERE channel = 'email' AND status = 'pending'"
+        )
+        .await,
+        5,
+        "the email rows are still waiting for the relay"
+    );
+    worker.abort();
+    let _ = worker.await;
+}
+
 #[tokio::test]
 async fn bulk_items_notify_per_ticket_and_delivery_leaves_activity_markers_alone() {
     let Some(w) = world().await else { return };

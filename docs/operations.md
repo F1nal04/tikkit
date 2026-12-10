@@ -91,7 +91,11 @@ API restart. Avoid manual status changes or queue deletion.
   `GET /api/admin/notifications` (see [below](#reading-the-outbox-and-retrying-failed-email)).
   The API logs `notification delivery failed` with the stable code
   and outbox ID. SMTP failures affect email delivery independently of the
-  in-app inbox and ticket work.
+  in-app inbox and ticket work: the outbox has one loop per channel, so a slow
+  or unreachable relay delays email rows only. Both loops share the
+  `notifications` worker label, so its pending, due, and lag series cover both
+  channels and `tikkit_worker_last_success_timestamp_seconds` advances while
+  either loop works.
 - For `TikkitNotificationOutboxStuck` or `TikkitNotificationEmailFailing`,
   check `notifications` polling, then verify the configured relay's outbound
   port, TLS trust, DNS, authentication, and sender policy. A scheduled
