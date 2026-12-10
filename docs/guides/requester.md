@@ -52,7 +52,9 @@ a ticket belongs to.
 4. **Screenshots (optional).** PNG, JPEG or WebP images, up to 10 MiB each and 10
    per ticket, at most 16,384 pixels per side and 40 megapixels. Animated images,
    other file types and documents are not accepted, and the file is checked by its
-   content, not its name. You can hold at most 50 unsent uploads. Metadata such as
+   content, not its name. An image that would take more than 32 MiB once stored
+   is rejected too (rare: very large photos saved as WebP or JPEG). You can hold
+   at most 50 unsent uploads. Metadata such as
    location data is stripped when the image is stored.
 5. Choose **Submit request**.
 

@@ -835,6 +835,8 @@ export default {
       animated: 'Animierte Bilder können nicht angehängt werden.',
       dimensions_too_large: 'Dieses Bild ist zu groß: höchstens 16.384 Pixel pro Seite und 40 Megapixel.',
       payload_too_large: 'Diese Datei ist größer als 10 MiB.',
+      stored_too_large:
+        'Dieses Bild ist zu groß zum Speichern. Verkleinern Sie es oder speichern Sie es in einem anderen Format.',
       too_many: 'Sie haben zu viele nicht gesendete Screenshots. Senden oder entfernen Sie zuerst einige.',
       limit: 'Höchstens 10 Screenshots pro Ticket.',
     },

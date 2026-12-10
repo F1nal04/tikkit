@@ -101,7 +101,7 @@ provider call; nothing is truncated to fit.
 
 The text bounds are at least as large as what a valid submission can hold. The
 image bounds fit all three providers at once, so the same ticket behaves the
-same on each. They are tighter than what `screenshots` stores (10 MB, 16,384 px):
+same on each. They are tighter than what `screenshots` stores (32 MiB, 16,384 px):
 a screenshot above them fails the call with `vision_failed`. It is never left
 out of a request that then claims to have looked at it.
 

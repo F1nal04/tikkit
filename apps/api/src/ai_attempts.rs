@@ -161,11 +161,43 @@ fn sha256_hex(bytes: &[u8]) -> String {
         .collect()
 }
 
+/// The stored file, unless it is larger than a stored screenshot may be
+/// (written before [`screenshots::MAX_STORED_BYTES`]): such a file is never
+/// loaded into memory and counts as unavailable.
 async fn read_file(path: PathBuf) -> Option<Vec<u8>> {
-    tokio::task::spawn_blocking(move || std::fs::read(path))
-        .await
-        .ok()?
-        .ok()
+    tokio::task::spawn_blocking(move || {
+        let size = std::fs::metadata(&path).ok()?.len();
+        if size > screenshots::MAX_STORED_BYTES as u64 {
+            return None;
+        }
+        std::fs::read(path).ok()
+    })
+    .await
+    .ok()?
+}
+
+/// SHA-256 of a stored file, hex, read in small chunks.
+async fn hash_file(path: PathBuf) -> Option<String> {
+    tokio::task::spawn_blocking(move || {
+        let mut file = std::fs::File::open(path).ok()?;
+        let mut hasher = Sha256::new();
+        let mut chunk = vec![0u8; 64 * 1024];
+        loop {
+            match std::io::Read::read(&mut file, &mut chunk).ok()? {
+                0 => break,
+                n => hasher.update(&chunk[..n]),
+            }
+        }
+        Some(
+            hasher
+                .finalize()
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect(),
+        )
+    })
+    .await
+    .ok()?
 }
 
 /// Creates the one attempt of a ticket that just entered `ai_processing`, in
@@ -207,10 +239,10 @@ pub async fn create(
     let mut screenshots = Vec::with_capacity(intake.screenshot_ids.len());
     for id in &intake.screenshot_ids {
         let (content_type, byte_size) = rows.remove(id).ok_or(ApiError::Internal)?;
-        let bytes = read_file(screenshots::file_path(screenshot_dir, *id)).await;
+        let sha256 = hash_file(screenshots::file_path(screenshot_dir, *id)).await;
         screenshots.push(InputScreenshot {
             id: *id,
-            sha256: bytes.as_deref().map(sha256_hex),
+            sha256,
             content_type,
             byte_size,
         });
@@ -1442,6 +1474,28 @@ mod tests {
 
     fn size(image: &ImageInput) -> (u32, u32) {
         reader(image).into_dimensions().unwrap()
+    }
+
+    #[tokio::test]
+    async fn stored_files_are_hashed_in_chunks_and_never_loaded_above_the_stored_cap() {
+        let dir = std::env::temp_dir().join(format!("tikkit-ai-files-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let bytes: Vec<u8> = (0..200_000u32).map(|i| (i * 31) as u8).collect();
+        let normal = dir.join("normal");
+        std::fs::write(&normal, &bytes).unwrap();
+        assert_eq!(hash_file(normal.clone()).await, Some(sha256_hex(&bytes)));
+        assert_eq!(read_file(normal).await, Some(bytes));
+
+        // A file from before the cap: sparse, one byte too long.
+        let legacy = dir.join("legacy");
+        std::fs::File::create(&legacy)
+            .unwrap()
+            .set_len(screenshots::MAX_STORED_BYTES as u64 + 1)
+            .unwrap();
+        assert_eq!(read_file(legacy.clone()).await, None);
+        assert!(hash_file(legacy).await.is_some());
+        assert_eq!(hash_file(dir.join("missing")).await, None);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

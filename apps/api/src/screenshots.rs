@@ -7,19 +7,19 @@
 //! a ticket, after which every read follows [`authz::ticket_view`].
 use std::{
     collections::HashSet,
-    io::{Cursor, Write},
+    io::{self, Cursor, Write},
     path::{Path as FsPath, PathBuf},
     time::{Duration, SystemTime},
 };
 
 use axum::{
-    body::Bytes,
+    body::{Body, Bytes},
     extract::{FromRequest, Request, State},
     http::{
         HeaderMap, HeaderName, HeaderValue, StatusCode,
         header::{
-            CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_SECURITY_POLICY, CONTENT_TYPE,
-            X_CONTENT_TYPE_OPTIONS,
+            CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_SECURITY_POLICY,
+            CONTENT_TYPE, X_CONTENT_TYPE_OPTIONS,
         },
     },
     response::{IntoResponse, Response},
@@ -28,7 +28,7 @@ use image::{
     DynamicImage, ImageDecoder, ImageEncoder, ImageFormat, ImageResult, Limits,
     codecs::{
         jpeg::{JpegDecoder, JpegEncoder},
-        png::{PngDecoder, PngEncoder},
+        png::PngDecoder,
         webp::{WebPDecoder, WebPEncoder},
     },
     metadata::Orientation,
@@ -38,6 +38,7 @@ use serde_json::json;
 use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use tokio::sync::{Semaphore, SemaphorePermit};
+use tokio_util::io::ReaderStream;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
@@ -50,6 +51,10 @@ use crate::{
 
 /// Largest accepted upload body.
 pub const MAX_BYTES: usize = 10 * 1024 * 1024;
+/// Largest stored file. Re-encoding can grow an upload (fast PNG compression,
+/// lossless WebP from a lossy one, JPEG at quality 90), so the result has its
+/// own cap: encoding stops once it is passed and the upload is rejected.
+pub const MAX_STORED_BYTES: usize = 32 * 1024 * 1024;
 /// Largest decoded image (width × height), against decompression bombs.
 pub const MAX_PIXELS: u64 = 40_000_000;
 /// Longest accepted side in pixels.
@@ -195,6 +200,11 @@ struct Normalized {
 /// Fully decode untrusted bytes of `kind` and re-encode them in the same format,
 /// dropping everything but pixels and the colour profile. Error = field code.
 fn normalize(bytes: &[u8], kind: Kind) -> Result<Normalized, &'static str> {
+    normalize_within(bytes, kind, MAX_STORED_BYTES)
+}
+
+/// [`normalize`] with the stored-size cap as a parameter (tests use a small one).
+fn normalize_within(bytes: &[u8], kind: Kind, cap: usize) -> Result<Normalized, &'static str> {
     let corrupt = |_| "corrupt";
     let reader = Cursor::new(bytes);
     let mut decoder: Box<dyn ImageDecoder + '_> = match kind {
@@ -243,31 +253,139 @@ fn normalize(bytes: &[u8], kind: Kind) -> Result<Normalized, &'static str> {
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let mut image = DynamicImage::from_decoder(decoder).map_err(corrupt)?;
     image.apply_orientation(orientation);
-    let mut out = Vec::new();
-    match kind {
-        Kind::Png => encode(PngEncoder::new(&mut out), icc, &image),
-        Kind::Jpeg => encode(
-            JpegEncoder::new_with_quality(&mut out, 90),
-            icc,
-            &DynamicImage::ImageRgb8(image.to_rgb8()),
-        ),
-        Kind::WebP if image.color().has_alpha() => encode(
-            WebPEncoder::new_lossless(&mut out),
-            icc,
-            &DynamicImage::ImageRgba8(image.to_rgba8()),
-        ),
-        Kind::WebP => encode(
-            WebPEncoder::new_lossless(&mut out),
-            icc,
-            &DynamicImage::ImageRgb8(image.to_rgb8()),
-        ),
+    let (width, height) = (image.width(), image.height());
+    let image = match kind {
+        Kind::Png => image,
+        Kind::Jpeg => DynamicImage::ImageRgb8(image.into_rgb8()),
+        Kind::WebP if image.color().has_alpha() => DynamicImage::ImageRgba8(image.into_rgba8()),
+        Kind::WebP => DynamicImage::ImageRgb8(image.into_rgb8()),
+    };
+    // PNG is first written with fast compression, as most screenshots fit that
+    // way. Fast compression barely shrinks some images that ordinary deflate
+    // shrinks a lot, so only a result over the cap is encoded a second time.
+    let attempts: &[png::DeflateCompression] = match kind {
+        Kind::Png => &[PNG_FAST, PNG_RETRY],
+        Kind::Jpeg | Kind::WebP => &[PNG_FAST],
+    };
+    for &compression in attempts {
+        let mut out = Capped::new(cap);
+        let written = match kind {
+            Kind::Png => encode_png(&mut out, icc.as_deref(), &image, compression).is_ok(),
+            Kind::Jpeg => encode(
+                JpegEncoder::new_with_quality(&mut out, 90),
+                icc.clone(),
+                &image,
+            )
+            .is_ok(),
+            // Builds the whole frame in memory before writing it, so the cap
+            // rejects an oversized result but does not stop the encoder early.
+            Kind::WebP => encode(WebPEncoder::new_lossless(&mut out), icc.clone(), &image).is_ok(),
+        };
+        if written {
+            return Ok(Normalized {
+                bytes: out.bytes,
+                width,
+                height,
+            });
+        }
+        if !out.over {
+            return Err("corrupt");
+        }
     }
-    .map_err(corrupt)?;
-    Ok(Normalized {
-        bytes: out,
-        width: image.width(),
-        height: image.height(),
-    })
+    Err("stored_too_large")
+}
+
+const PNG_FAST: png::DeflateCompression = png::DeflateCompression::FdeflateUltraFast;
+/// Ordinary deflate for a PNG that fast compression left over the cap. Level 4
+/// was measured about three times faster than level 6 on slow inputs for
+/// results about a tenth larger.
+const PNG_RETRY: png::DeflateCompression = png::DeflateCompression::Level(4);
+
+/// Writes `image` as PNG row by row through the stream writer, so compressed
+/// data reaches `out` (and its cap) while encoding instead of being collected
+/// in memory first, as `image`'s own PNG encoder does.
+fn encode_png(
+    out: &mut Capped,
+    icc: Option<&[u8]>,
+    image: &DynamicImage,
+    compression: png::DeflateCompression,
+) -> io::Result<()> {
+    use image::ColorType as C;
+    use png::{BitDepth, ColorType};
+    let (color, depth) = match image.color() {
+        C::L8 => (ColorType::Grayscale, BitDepth::Eight),
+        C::La8 => (ColorType::GrayscaleAlpha, BitDepth::Eight),
+        C::Rgb8 => (ColorType::Rgb, BitDepth::Eight),
+        C::Rgba8 => (ColorType::Rgba, BitDepth::Eight),
+        C::L16 => (ColorType::Grayscale, BitDepth::Sixteen),
+        C::La16 => (ColorType::GrayscaleAlpha, BitDepth::Sixteen),
+        C::Rgb16 => (ColorType::Rgb, BitDepth::Sixteen),
+        C::Rgba16 => (ColorType::Rgba, BitDepth::Sixteen),
+        // The PNG decoder yields none of the other layouts.
+        _ => return Err(io::Error::other("unsupported pixel layout")),
+    };
+    let mut info = png::Info::with_size(image.width(), image.height());
+    info.icc_profile = icc.map(Into::into);
+    let mut encoder = png::Encoder::with_info(out, info)?;
+    encoder.set_color(color);
+    encoder.set_depth(depth);
+    encoder.set_filter(png::Filter::Adaptive);
+    encoder.set_deflate_compression(compression);
+    let mut writer = encoder.write_header()?;
+    let mut stream = writer.stream_writer_with_size(64 * 1024)?;
+    let pixels = image.as_bytes();
+    if depth == BitDepth::Sixteen {
+        // Samples are native-endian in memory and big-endian in the file.
+        let row_len = pixels.len() / image.height() as usize;
+        let mut row = Vec::with_capacity(row_len);
+        for native in pixels.chunks_exact(row_len) {
+            row.clear();
+            let samples = native.as_chunks::<2>().0;
+            row.extend(
+                samples
+                    .iter()
+                    .flat_map(|s| u16::from_ne_bytes(*s).to_be_bytes()),
+            );
+            stream.write_all(&row)?;
+        }
+    } else {
+        stream.write_all(pixels)?;
+    }
+    stream.finish()?;
+    Ok(writer.finish()?)
+}
+
+/// Collects encoder output up to `cap` bytes and fails the write that would
+/// pass it, so an oversized result is never built in memory first.
+struct Capped {
+    bytes: Vec<u8>,
+    cap: usize,
+    over: bool,
+}
+
+impl Capped {
+    fn new(cap: usize) -> Self {
+        Self {
+            bytes: Vec::new(),
+            cap,
+            over: false,
+        }
+    }
+}
+
+impl Write for Capped {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if self.over || buf.len() > self.cap - self.bytes.len() {
+            self.over = true;
+            return Err(io::Error::other("stored size cap"));
+        }
+        self.bytes.extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
 
 // The WebP decoder allocates metadata using the declared chunk length before
@@ -385,7 +503,7 @@ async fn blocking<T: Send + 'static>(
         (status = 201, body = Screenshot),
         (status = 401, description = "`unauthorized`", body = crate::api::ErrorEnvelope),
         (status = 413, description = "`payload_too_large` (over 10 MiB)", body = crate::api::ErrorEnvelope),
-        (status = 422, description = "`validation_failed`: `file` is `required`, `unsupported_type`, `type_mismatch`, `corrupt`, `animated`, `dimensions_too_large`, or `too_many`; `filename` is `type_mismatch`", body = crate::api::ErrorEnvelope),
+        (status = 422, description = "`validation_failed`: `file` is `required`, `unsupported_type`, `type_mismatch`, `corrupt`, `animated`, `dimensions_too_large`, `stored_too_large`, or `too_many`; `filename` is `type_mismatch`", body = crate::api::ErrorEnvelope),
         (status = 400, description = "`bad_request` (incomplete upload or body read exceeded 30 seconds)", body = crate::api::ErrorEnvelope),
         (status = 500, description = "`internal` (storage or database failure; a commit acknowledgement may be lost)", body = crate::api::ErrorEnvelope),
     ))]
@@ -431,8 +549,8 @@ pub async fn upload(
     let id = Uuid::new_v4();
     let dir = state.screenshot_dir.clone();
     let bytes = image.bytes;
-    let byte_size =
-        i32::try_from(bytes.len()).map_err(|_| field("file", "dimensions_too_large"))?;
+    // At most `MAX_STORED_BYTES`, so it always fits.
+    let byte_size = i32::try_from(bytes.len()).map_err(|_| ApiError::Internal)?;
     let (written, _permit) = blocking(move || (write_file(&dir, id, &bytes), permit)).await?;
     if let Err(error) = written {
         tracing::error!(kind = ?error.kind(), "screenshot storage write failed");
@@ -566,13 +684,17 @@ async fn serve(
     disposition: &str,
 ) -> Result<Response, ApiError> {
     let screenshot = readable(&state.pool, user, id).await?;
-    let path = file_path(&state.screenshot_dir, id);
-    let bytes = blocking(move || std::fs::read(path))
-        .await?
-        .map_err(|error| {
-            tracing::error!(kind = ?error.kind(), screenshot_id = %id, "screenshot file unreadable");
-            ApiError::Internal
-        })?;
+    // Streamed in small chunks: a request never holds the whole file in memory,
+    // whatever its size (files stored before `MAX_STORED_BYTES` can exceed it).
+    let unreadable = |error: io::Error| {
+        tracing::error!(kind = ?error.kind(), screenshot_id = %id, "screenshot file unreadable");
+        ApiError::Internal
+    };
+    let file = tokio::fs::File::open(file_path(&state.screenshot_dir, id))
+        .await
+        .map_err(unreadable)?;
+    let length = file.metadata().await.map_err(unreadable)?.len();
+    let body = Body::from_stream(ReaderStream::with_capacity(file, 64 * 1024));
     let name = &screenshot.filename;
     let ascii: String = name
         .chars()
@@ -586,6 +708,7 @@ async fn serve(
     Ok((
         [
             (CONTENT_TYPE, header(&screenshot.content_type)?),
+            (CONTENT_LENGTH, HeaderValue::from(length)),
             (CONTENT_DISPOSITION, header(&disposition)?),
             (X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")),
             (
@@ -598,7 +721,7 @@ async fn serve(
                 HeaderValue::from_static("same-origin"),
             ),
         ],
-        bytes,
+        body,
     )
         .into_response())
 }
@@ -1003,7 +1126,7 @@ mod tests {
     fn compressed_icc_profiles_cannot_expand_without_a_constructor_limit() {
         let pixels = DynamicImage::new_rgb8(2, 2);
         let mut bytes = Vec::new();
-        let mut encoder = PngEncoder::new(&mut bytes);
+        let mut encoder = image::codecs::png::PngEncoder::new(&mut bytes);
         encoder.set_icc_profile(vec![42; 17 * 1024 * 1024]).unwrap();
         pixels.write_with_encoder(encoder).unwrap();
         assert!(bytes.len() < MAX_BYTES);
@@ -1013,6 +1136,119 @@ mod tests {
             stored.icc_profile().unwrap().is_none(),
             "oversized metadata must not survive normalization"
         );
+    }
+
+    /// Rows that are rotated copies of one noise row: ordinary deflate finds
+    /// each row in the one before, fast PNG compression leaves them almost raw.
+    fn amplifying_image(width: u32, height: u32) -> DynamicImage {
+        let row_len = width as usize * 8;
+        let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+        let noise: Vec<u8> = (0..row_len)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                state as u8
+            })
+            .collect();
+        let samples = (0..height as usize)
+            .flat_map(|y| {
+                let (head, tail) = noise.split_at((y * 8) % row_len);
+                tail.iter().chain(head).copied().collect::<Vec<u8>>()
+            })
+            .collect::<Vec<u8>>()
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|s| u16::from_be_bytes(*s))
+            .collect();
+        DynamicImage::ImageRgba16(image::ImageBuffer::from_raw(width, height, samples).unwrap())
+    }
+
+    #[test]
+    fn a_png_that_fast_compression_cannot_shrink_is_stored_within_the_cap() {
+        // 35 MB of pixels, above the cap; deflate brings them to about 0.3 MB.
+        let image = amplifying_image(2440, 1800);
+        let mut upload = Capped::new(MAX_BYTES);
+        encode_png(&mut upload, None, &image, PNG_RETRY).unwrap();
+
+        let mut fast = Capped::new(MAX_STORED_BYTES);
+        assert!(encode_png(&mut fast, None, &image, PNG_FAST).is_err());
+        assert!(fast.over, "the image must defeat fast compression");
+        assert!(
+            fast.bytes.len() <= MAX_STORED_BYTES,
+            "encoding stops at the cap instead of collecting the whole result"
+        );
+
+        let stored = normalize(&upload.bytes, Kind::Png).unwrap();
+        assert!(stored.bytes.len() <= 2 * upload.bytes.len());
+        let decoded = image::load_from_memory_with_format(&stored.bytes, ImageFormat::Png).unwrap();
+        assert!(decoded == image, "the second encoding is lossless too");
+    }
+
+    #[test]
+    fn a_result_over_the_cap_is_rejected_in_every_format() {
+        let noise = image::RgbImage::from_fn(64, 64, |x, y| {
+            let v = (x.wrapping_mul(2_654_435_761) ^ y.wrapping_mul(40_503))
+                .wrapping_mul(2_246_822_519);
+            image::Rgb([v as u8, (v >> 8) as u8, (v >> 16) as u8])
+        });
+        for (kind, format) in [
+            (Kind::Png, ImageFormat::Png),
+            (Kind::Jpeg, ImageFormat::Jpeg),
+            (Kind::WebP, ImageFormat::WebP),
+        ] {
+            let mut upload = Vec::new();
+            DynamicImage::ImageRgb8(noise.clone())
+                .write_to(&mut Cursor::new(&mut upload), format)
+                .unwrap();
+            let size = normalize(&upload, kind).unwrap().bytes.len();
+            assert_eq!(
+                normalize_within(&upload, kind, size).map(|n| n.bytes.len()),
+                Ok(size),
+                "{kind:?}: a result of exactly the cap is stored"
+            );
+            assert_eq!(
+                normalize_within(&upload, kind, size / 2).err(),
+                Some("stored_too_large"),
+                "{kind:?}: noise does not shrink to half in any attempt"
+            );
+        }
+    }
+
+    #[test]
+    fn png_pixels_and_colour_profile_survive_in_every_layout() {
+        let rgba16 = image::ImageBuffer::from_fn(5, 3, |x, y| {
+            image::Rgba([
+                x as u16 * 9_001,
+                y as u16 * 20_011,
+                0x1234,
+                0xfffe - x as u16,
+            ])
+        });
+        let source = DynamicImage::ImageRgba16(rgba16);
+        let layouts = [
+            DynamicImage::ImageLuma8(source.to_luma8()),
+            DynamicImage::ImageLumaA8(source.to_luma_alpha8()),
+            DynamicImage::ImageRgb8(source.to_rgb8()),
+            DynamicImage::ImageRgba8(source.to_rgba8()),
+            DynamicImage::ImageLuma16(source.to_luma16()),
+            DynamicImage::ImageLumaA16(source.to_luma_alpha16()),
+            DynamicImage::ImageRgb16(source.to_rgb16()),
+            source,
+        ];
+        let icc = vec![7u8; 300];
+        for image in layouts {
+            let mut upload = Vec::new();
+            let mut encoder = image::codecs::png::PngEncoder::new(&mut upload);
+            encoder.set_icc_profile(icc.clone()).unwrap();
+            image.write_with_encoder(encoder).unwrap();
+            let stored = normalize(&upload, Kind::Png).unwrap();
+            let mut decoder = PngDecoder::new(Cursor::new(&stored.bytes)).unwrap();
+            assert_eq!(decoder.icc_profile().unwrap(), Some(icc.clone()));
+            let decoded = DynamicImage::from_decoder(decoder).unwrap();
+            assert!(decoded == image, "{:?}", image.color());
+        }
     }
 
     #[test]
