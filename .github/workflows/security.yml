@@ -6,13 +6,17 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: "0 5 * * 1"
+    - cron: "0 5 * * *"
+  workflow_dispatch:
 
 concurrency:
   group: security-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # What a change itself brings in: advisories the base branch does not have, and
+  # secrets in its commits. An advisory published against a dependency `main`
+  # already has does not fail a pull request; `advisories` below reports it.
   audit:
     runs-on: ubuntu-latest
     permissions:
@@ -24,19 +28,80 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: github.event_name == 'pull_request'
         with:
           bun-version-file: package.json
-      - name: JavaScript advisories
-        # GHSA-fc5q-39xc-vjpf (picomatch <= 4.0.7 ReDoS, no fixed release): build and
-        # test tooling only, see docs/security-scanning.md.
-        run: bun audit --audit-level=high --ignore=GHSA-fc5q-39xc-vjpf
       - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        if: github.event_name == 'pull_request'
         with:
           tool: cargo-audit@0.22.2
-      - name: Rust advisories
-        run: cargo audit
+      - name: Advisories introduced by this change
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: .github/scripts/advisories.sh new "$BASE_SHA"
       - name: Secret scan
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_ENABLE_COMMENTS: "false"
+
+  # The state of `main`: every advisory against the locked dependencies. Runs daily
+  # and after each push, and keeps one issue open while there is something to fix.
+  advisories:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: cargo-audit@0.22.2
+      - name: Advisories against the locked dependencies
+        id: scan
+        run: |
+          set +e
+          .github/scripts/advisories.sh full | tee advisories.txt
+          status=${PIPESTATUS[0]}
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          exit "$status"
+      - name: Track in an issue
+        # Status 2 is a failed scan, not a result: leave the issue as it is.
+        if: always() && (steps.scan.outputs.status == '0' || steps.scan.outputs.status == '1')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          STATUS: ${{ steps.scan.outputs.status }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Dependency advisories on main"
+          gh label create dependency-advisories --color B60205 \
+            --description "Open advisories against the locked dependencies" --force
+          open=$(gh issue list --state open --label dependency-advisories --json number --jq '.[0].number // empty')
+          if [ "$STATUS" = 0 ]; then
+            [ -z "$open" ] || gh issue close "$open" --comment "No advisories left: $RUN_URL"
+            exit 0
+          fi
+          {
+            echo "The scheduled dependency audit found advisories against what \`main\` locks."
+            echo "Pull requests are not failed for these; fix them with a dependency update"
+            echo "or record an exception as described in \`docs/security-scanning.md\`."
+            echo
+            echo '```'
+            cat advisories.txt
+            echo '```'
+            echo
+            echo "Last run: $RUN_URL"
+          } > body.md
+          if [ -n "$open" ]; then
+            gh issue edit "$open" --body-file body.md
+          else
+            gh issue create --title "$title" --label dependency-advisories --body-file body.md
+          fi
