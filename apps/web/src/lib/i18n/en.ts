@@ -829,6 +829,7 @@ export default {
       animated: 'Animated images cannot be attached.',
       dimensions_too_large: 'This image is too large: at most 16,384 pixels per side and 40 megapixels.',
       payload_too_large: 'This file is larger than 10 MiB.',
+      stored_too_large: 'This image is too large to store. Reduce its size or save it in another format.',
       too_many: 'You have too many unsent screenshots. Submit or remove some first.',
       limit: 'At most 10 screenshots per ticket.',
     },
