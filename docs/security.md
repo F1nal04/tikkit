@@ -29,7 +29,7 @@ directly over the private network. Only the proxy publishes ports.
 | Forged inbound mail or webhooks | There is no inbound channel: no route accepts mail- or webhook-shaped input, nothing creates, replies to, or reopens a ticket except the authenticated endpoints in the matrix | router | `boundary::there_is_no_inbound_email_or_webhook_channel`, `authz_matrix::*` |
 | Spoofed client IP | `X-Forwarded-For` is honoured only from `TRUSTED_PROXIES` peers (no network wider than /8 or /16), read right to left, ports stripped; malformed entries never become the address | `security::TrustedProxies` | `security` unit tests, `boundary::forwarding_headers_count_only_from_trusted_proxies` |
 | Forged request IDs | The public proxy strips `X-Request-ID`; the API accepts only a UUIDv4 and otherwise generates one ([operations.md](operations.md)) | proxy, `telemetry::http_request` | `lib` `request_ids_are_generated_or_propagated`, `observability::*` |
-| Brute force, abuse, targeted lockout | Sign-in failures limited per client network, per username and network, and per username (sparing the owner's known network); per-account route budgets; caps on bodies, pages, exports, uploads, drafts; request deadline (below) | `auth.rs`, `security.rs` | `auth::login_is_rate_limited_per_username_and_ip`, `auth::sign_in_limits_count_failures_and_cannot_lock_out_the_owner`, `auth` unit tests, `boundary::a_stuck_request_ends_at_the_deadline_and_commits_nothing`, `accounts::token_endpoints_are_rate_limited_per_ip`, `boundary::costly_routes_have_per_account_budgets`, `boundary::open_drafts_are_capped_per_account` |
+| Brute force, abuse, targeted lockout | Sign-in failures limited per client network, per username and network, and per username (sparing the owner's known network), reserved before verification so parallel requests share the budget; password hashing bounded per process; per-account route budgets; caps on bodies, pages, exports, uploads, drafts; request deadline (below) | `auth.rs`, `security.rs` | `auth::login_is_rate_limited_per_username_and_ip`, `auth::a_burst_of_sign_ins_cannot_outrun_the_failure_budget`, `auth::a_burst_of_password_changes_cannot_outrun_the_failure_budget`, `auth::sign_in_limits_count_failures_and_cannot_lock_out_the_owner`, `auth` unit tests, `boundary::a_stuck_request_ends_at_the_deadline_and_commits_nothing`, `accounts::token_endpoints_are_rate_limited_per_ip`, `boundary::costly_routes_have_per_account_budgets`, `boundary::open_drafts_are_capped_per_account` |
 | Username enumeration | Login failures are one `401 invalid_credentials` with equal timing (an unusable stored hash, such as an anonymized account's, is verified against the dummy hash too); recovery always `202`; setup after completion always `409`; invitation lookups need the secret token. Deactivated and anonymized accounts, by old username or `anonymized-` placeholder, answer exactly like unknown ones | `auth.rs`, `accounts.rs` | `auth::login_failures_are_indistinguishable`, `accounts::recovery_is_neutral_and_bound_to_one_account`, `boundary::deactivated_and_anonymized_accounts_look_unknown_when_signed_out`, `auth` unit test `unusable_hashes_cost_a_full_verification_and_never_match` |
 | Privilege escalation, cross-team access | Rust authorization on every route (below) | `authz.rs` | [Authorization matrix](#authorization-matrix) |
 | Retention and erasure misuse | Admin only (`ManageSettings` for policy, preview, runs; `ManageAccounts` for personal-data summary, export, anonymization); a run or automatic deletion needs a fresh preview token and the typed `DELETE`; anonymization needs a deactivated account and its typed username; budgets on preview, run start, export and anonymization; every removal authorized inside the database by a pending run or an anonymized requester ([retention.md](retention.md)) | `retention.rs`, `personal_data.rs`, migration `0028` | matrix rows, `boundary::costly_routes_have_per_account_budgets`, `retention::*` |
@@ -141,6 +141,7 @@ API: links, cookies and HSTS derive from `PUBLIC_ORIGIN`.
 | JSON bodies | 1 MiB (`413 payload_too_large`) |
 | Screenshot uploads | 10 MiB, 40 MP, 30 s body read, two decodes at a time per process, 50 pending per account |
 | Any API request | 60 s, then `503 request_timeout` (handler cancelled, transaction rolled back) |
+| Password hashing and verification (Argon2id, about 19 MiB each) | four at a time per process (`auth::hashing`); the rest wait, and a request that gives up while waiting never hashes |
 | Lists | `limit` clamped to 1–100, keyset cursors |
 | Search | `q` at most 200 characters, literal matching |
 | Bulk | 1–50 tickets |
@@ -170,6 +171,25 @@ Per-minute budgets (`429 rate_limited` with `Retry-After`), fixed windows:
 Route budgets are spent before the body is read and only by signed-in
 requests. Sign-in checks run before any account lookup and answer known and
 unknown usernames identically.
+
+"Failures only" is enforced by reservation, not by counting afterwards: a
+sign-in or password change takes its place in all three counters in one step
+when it arrives, before the lookup and the password verification, and gives
+it back once the credentials prove right. Counting only after a failed
+verification would let every request of a parallel burst see the budget
+unspent and have its password checked. The consequences are deliberate:
+
+- At most as many attempts as a budget has room for are being verified at
+  once per key. Correct sign-ins that arrive in the same instant from one
+  network beyond that room (10 in flight, 5 for one username) get
+  `429 rate_limited` and succeed on retry; a verification takes tens of
+  milliseconds, so this needs a real burst.
+- An attempt is given back only by a right password (and, for a password
+  change, by a new password that is refused before the current one is
+  checked). A request that errors, hits the deadline, or is dropped by its
+  client stays counted, so hanging up before the answer buys no guesses.
+- A refund only leaves the window it was counted in; it never lowers a later
+  window's count.
 
 **Lockout trade-off.** A per-username limit alone lets anyone lock a known
 account by failing five times a minute. Instead the tight limit (5) is per

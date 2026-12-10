@@ -486,6 +486,136 @@ async fn login_is_rate_limited_per_username_and_ip() {
     assert_eq!(r.status, StatusCode::UNAUTHORIZED);
 }
 
+/// Fires `n` copies of one request at once, on separate worker threads, and
+/// returns the status codes.
+async fn burst(
+    app: &axum::Router,
+    n: usize,
+    path: &'static str,
+    body: Value,
+    cookie: Option<String>,
+    ip: [u8; 4],
+) -> Vec<StatusCode> {
+    let start = std::sync::Arc::new(tokio::sync::Barrier::new(n));
+    let tasks: Vec<_> = (0..n)
+        .map(|_| {
+            let (app, body, cookie, start) =
+                (app.clone(), body.clone(), cookie.clone(), start.clone());
+            tokio::spawn(async move {
+                start.wait().await;
+                call_from(&app, "POST", path, Some(body), cookie.as_deref(), ip)
+                    .await
+                    .status
+            })
+        })
+        .collect();
+    let mut statuses = Vec::new();
+    for task in tasks {
+        statuses.push(task.await.unwrap());
+    }
+    statuses
+}
+
+fn count(statuses: &[StatusCode], status: StatusCode) -> usize {
+    statuses.iter().filter(|s| **s == status).count()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+async fn a_burst_of_sign_ins_cannot_outrun_the_failure_budget() {
+    let Some(t) = TestDb::new().await else { return };
+    account(&t, "judy", Role::User).await;
+    let app = test_app(&t.pool);
+    let attacker = [203, 0, 113, 5];
+
+    // 40 guesses for one username arrive together. Before attempts were
+    // reserved up front, each saw an unspent budget and had its password
+    // verified; now only as many as the budget holds get that far.
+    let wrong = json!({ "username": "judy", "password": "nope nope nope" });
+    let statuses = burst(&app, 40, "/api/auth/login", wrong.clone(), None, attacker).await;
+    assert_eq!(
+        (
+            count(&statuses, StatusCode::UNAUTHORIZED),
+            count(&statuses, StatusCode::TOO_MANY_REQUESTS)
+        ),
+        (5, 35),
+        "{statuses:?}"
+    );
+    let verified: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM audit_events WHERE event_type = 'login_failed'")
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+    assert_eq!(verified, 5, "one audited failure per verified guess");
+    // The refused ones counted nothing extra: the network budget (10) still
+    // has room for exactly five other usernames.
+    let spray = json!({ "username": "nobody", "password": "x" });
+    let statuses = burst(&app, 20, "/api/auth/login", spray, None, attacker).await;
+    assert_eq!(
+        count(&statuses, StatusCode::UNAUTHORIZED),
+        5,
+        "{statuses:?}"
+    );
+    assert_eq!(count(&statuses, StatusCode::TOO_MANY_REQUESTS), 15);
+
+    // Successes are given back, also when they arrive together: afterwards
+    // the whole failure budget of that network is still there.
+    let home = [198, 51, 100, 7];
+    let right = json!({ "username": "judy", "password": PASSWORD });
+    let statuses = burst(&app, 5, "/api/auth/login", right, None, home).await;
+    assert_eq!(count(&statuses, StatusCode::OK), 5, "{statuses:?}");
+    for _ in 0..5 {
+        let r = call_from(
+            &app,
+            "POST",
+            "/api/auth/login",
+            Some(wrong.clone()),
+            None,
+            home,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    }
+    let r = call_from(&app, "POST", "/api/auth/login", Some(wrong), None, home).await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+async fn a_burst_of_password_changes_cannot_outrun_the_failure_budget() {
+    let Some(t) = TestDb::new().await else { return };
+    account(&t, "kim", Role::User).await;
+    let app = test_app(&t.pool);
+    let session = login(&app, "kim", PASSWORD).await.session();
+
+    let guess =
+        json!({ "current_password": "nope nope nope", "new_password": "a new long passphrase" });
+    let statuses = burst(
+        &app,
+        30,
+        "/api/auth/password",
+        guess,
+        Some(session.clone()),
+        [127, 0, 0, 1],
+    )
+    .await;
+    assert_eq!(
+        (
+            count(&statuses, StatusCode::UNPROCESSABLE_ENTITY),
+            count(&statuses, StatusCode::TOO_MANY_REQUESTS)
+        ),
+        (5, 25),
+        "{statuses:?}"
+    );
+    assert!(verify_password(
+        PASSWORD,
+        &sqlx::query_scalar::<_, String>(
+            "SELECT password_hash FROM accounts WHERE username_normalized = 'kim'"
+        )
+        .fetch_one(&t.pool)
+        .await
+        .unwrap()
+    ));
+}
+
 #[tokio::test]
 async fn accounts_sharing_an_email_stay_separate() {
     let Some(t) = TestDb::new().await else { return };
