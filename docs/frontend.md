@@ -6,7 +6,20 @@ Navigation and route guards are a convenience: Rust enforces every permission
 ## Layouts
 
 - `routes/+layout.server.ts` loads the session and redirects: signed-out visitors go to
-  `/login?next=<path>`, uninitialized deployments to `/setup`.
+  `/login?next=<path>`, uninitialized deployments to `/setup`. Only an answered `401` from
+  `GET /api/auth/me` means "signed out". When the API gives no answer about the session
+  (unreachable, `5xx`, or `/api/setup` failing), the session is *unknown*
+  (`src/lib/rootSession.ts`): nothing redirects, and the layout data carries
+  `sessionUnknown: true` with `user: null`.
+- `routes/+layout.ts` handles an unknown session in the browser: it keeps the layout data
+  of the last answered load (account, language, organization, unread count), so a reload or
+  link click during an API restart keeps the shell, the page, and its unsent input, and the
+  page shows its own unavailable state (below). This is display only; the API authorizes
+  every request. Public pages never reuse the remembered account. On a first full page load
+  there is nothing to keep: public pages render as for a visitor, and signed-in pages answer
+  `503` from `(app)/+layout.ts` with the "Service unavailable" page (`ErrorView`) in the
+  public shell, which offers a reload of the same address. Never treat `user: null` as
+  "signed out" without checking `sessionUnknown`.
 - `routes/+layout.svelte` picks the shell: `Shell` (signed in: a top bar with "Tikkit" and
   the organization's name, the main navigation by role, notifications, and an account menu
   behind the initials with username, role, profile, language select, and sign out; on phones
@@ -77,7 +90,8 @@ is the whole state: `?view=&q=&status=&category_id=&priority_id=&unassigned=true
 tab, filter-reset, and pagination links; the filter form is a plain `GET`, so it
 works before hydration. Pages go forward with the API's cursor ("Next page") or back
 to the first page; there is no previous-page link because the cursor is one-way.
-The load function keeps the page when the API is unreachable (`status` 0 or 5xx)
+The load function keeps the page when the API is unreachable (`status` 0 or 5xx,
+`apiUnavailable` in `src/lib/rootSession.ts`, shared by every page that has this state)
 and shows an alert with a retry button that reruns the load; any other error is a
 real answer and goes to the error page. Ages render after mount (relative to the
 clock), so server and client markup agree; until then the UTC creation time shows.

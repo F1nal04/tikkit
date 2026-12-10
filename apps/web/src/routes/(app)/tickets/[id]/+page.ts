@@ -1,5 +1,6 @@
 import { ApiError, createClient } from '@tikkit/api-client'
 import { error } from '@sveltejs/kit'
+import { apiUnavailable } from '#lib/rootSession.ts'
 import type { PageLoad } from './$types'
 
 export const load: PageLoad = async ({ fetch, parent, params }) => {
@@ -19,7 +20,7 @@ export const load: PageLoad = async ({ fetch, parent, params }) => {
     return { activity, ticket, conversation, policy, aiPolicy, unavailable: false }
   } catch (e) {
     if (e instanceof ApiError) {
-      if (e.status === 0 || e.status >= 500) return { activity: null, ticket: null, conversation: null, policy: null, aiPolicy: null, unavailable: true }
+      if (apiUnavailable(e)) return { activity: null, ticket: null, conversation: null, policy: null, aiPolicy: null, unavailable: true }
       error(e.status === 400 ? 404 : e.status, e.code)
     }
     throw e

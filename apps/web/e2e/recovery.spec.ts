@@ -1,4 +1,5 @@
 import { expect, type BrowserContext, type Page, test } from '@playwright/test'
+import { DOWN, STUB } from '../playwright.config'
 import { PASSWORD, proxyApi, signIn } from './support'
 
 const DESK = '30000000-0000-4000-8000-000000000101'
@@ -392,4 +393,98 @@ test('organization settings and outbound email keep typed values across 5xx and 
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible()
   await expect(host).toHaveValue('smtp.example.com')
+})
+
+/** The API stops answering this session ('503'), drops its connections ('drop', status 0), or answers again (null). */
+async function outage(page: Page, mode: '503' | 'drop' | null) {
+  const response = await page.context().request.post(`${STUB}/api/test/outage`, { data: { mode } })
+  expect(response.status()).toBe(204)
+}
+
+for (const mode of ['503', 'drop'] as const) {
+  test(`an API outage (${mode}) keeps a signed-in page and its unsent reply instead of signing out`, async ({ page }) => {
+    await signIn(page, 'operator')
+    await page.goto(`/queue/${DESK}`)
+    await page.getByRole('button', { name: 'Claim ticket' }).click()
+    await page.getByRole('button', { name: 'Start work' }).click()
+    await expect(page.locator('.badge')).toHaveText('In progress')
+    const message = page.getByLabel('Message')
+    await message.fill('Half-written reply')
+    const nav = page.getByRole('navigation', { name: 'Main navigation' })
+    const gone = page.getByRole('heading', { level: 1, name: 'The ticket could not be loaded.' })
+    const stayed = async () => {
+      await expect(gone).toBeVisible()
+      await expect(page.getByRole('alert').filter({ hasText: UNAVAILABLE })).toBeVisible()
+      await expect(page).toHaveURL(`/queue/${DESK}`)
+      // Still the signed-in shell with the operator's navigation, not the public one.
+      await expect(nav.getByRole('link', { name: 'Queue' })).toBeVisible()
+    }
+
+    await outage(page, mode)
+    await page.getByRole('button', { name: 'Refresh' }).click()
+    await stayed()
+    // The unavailable page retries from its poll (here: the tab becoming visible again).
+    const polled = page.waitForResponse((r) => r.url().includes('__data.json'))
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await polled
+    await stayed()
+
+    await outage(page, null)
+    await page.getByRole('button', { name: 'Refresh' }).click()
+    await expect(page.locator('.badge')).toHaveText('In progress')
+    await expect(message).toHaveValue('Half-written reply')
+    await page.getByRole('button', { name: 'Send public reply' }).click()
+    await expect(page.getByText('Public reply sent.')).toBeVisible()
+
+    // A link click during an outage lands on that page's own unavailable state, signed in.
+    await outage(page, mode)
+    await nav.getByRole('link', { name: 'Queue' }).click()
+    await expect(page).toHaveURL('/queue')
+    await expect(page.getByRole('alert').filter({ hasText: UNAVAILABLE })).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'Queue' })).toBeVisible()
+    await outage(page, null)
+    await page.getByRole('button', { name: 'Try again' }).click()
+    await expect(page.getByRole('form', { name: 'Filter and sort' })).toBeVisible()
+  })
+}
+
+test('a first load during an API outage shows the unavailable page, not the login page', async ({ page }) => {
+  await signIn(page, 'operator')
+  await outage(page, '503')
+  const response = await page.goto(`/queue/${DESK}?view=team`)
+  expect(response?.status()).toBe(503)
+  expect(response?.headers()['cache-control']).toBe('private, no-store')
+  await expect(page).toHaveURL(`/queue/${DESK}?view=team`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Service unavailable' })).toBeVisible()
+  await expect(page.getByText(UNAVAILABLE)).toBeVisible()
+  // Nothing is known about the visitor: no account, no role navigation.
+  await expect(page.getByRole('navigation', { name: 'Main navigation' })).toHaveCount(0)
+  const retry = page.getByRole('link', { name: 'Try again' })
+  await expect(retry).toHaveAttribute('href', `/queue/${DESK}?view=team`)
+  await retry.click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Service unavailable' })).toBeVisible()
+  await expect(page).toHaveURL(`/queue/${DESK}?view=team`)
+
+  await outage(page, null)
+  await retry.click()
+  await expect(page.getByRole('button', { name: 'Claim ticket' })).toBeVisible()
+
+  // An unreachable API (nothing listens) reads the same, with or without a session cookie.
+  const down = await page.goto(`${DOWN}/queue`)
+  expect(down?.status()).toBe(503)
+  await expect(page).toHaveURL(`${DOWN}/queue`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Service unavailable' })).toBeVisible()
+})
+
+test('a session the API reports as ended still goes to the login page and back', async ({ page }) => {
+  await signIn(page, 'operator')
+  await page.goto(`/queue/${DESK}`)
+  await expect(page.getByRole('button', { name: 'Claim ticket' })).toBeVisible()
+  await page.evaluate(() => fetch('/api/test/expire', { method: 'POST' }))
+  await page.getByRole('button', { name: 'Refresh' }).click()
+  await expect(page).toHaveURL(`/login?next=${encodeURIComponent(`/queue/${DESK}`)}`)
+  await expect(page.getByLabel('Username')).toBeVisible()
+  // The same on a full page load.
+  await page.goto('/queue')
+  await expect(page).toHaveURL('/login?next=%2Fqueue')
 })

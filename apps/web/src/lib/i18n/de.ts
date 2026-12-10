@@ -570,6 +570,7 @@ export default {
     forbidden: { title: 'Zugriff verweigert', text: 'Sie haben keinen Zugriff auf diese Seite.' },
     notFound: { title: 'Seite nicht gefunden', text: 'Diese Seite existiert nicht oder ist für Sie nicht verfügbar.' },
     generic: { title: 'Etwas ist schiefgelaufen', text: 'Bitte versuchen Sie es gleich noch einmal.' },
+    unavailable: { title: 'Dienst nicht erreichbar', retry: 'Erneut versuchen' },
   },
   ai: {
     title: 'KI-Unterstützung',

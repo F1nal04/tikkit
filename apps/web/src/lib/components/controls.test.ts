@@ -101,6 +101,20 @@ test('denied and missing pages read the same in both languages', () => {
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Something went wrong')
 })
 
+test('the unavailable page offers a reload of the same address, not the login page', () => {
+  const { unmount } = render(ErrorView, { props: { status: 503, locale: 'en', retry: '/queue/1?x=1' } })
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Service unavailable')
+  expect(screen.getByText('The service is unavailable. Please try again later.')).toBeTruthy()
+  const link = screen.getByRole('link', { name: 'Try again' })
+  expect(link.getAttribute('href')).toBe('/queue/1?x=1')
+  expect(link.hasAttribute('data-sveltekit-reload')).toBe(true)
+  expect(screen.getAllByRole('link')).toHaveLength(1)
+  unmount()
+  render(ErrorView, { props: { status: 503, locale: 'de' } })
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Dienst nicht erreichbar')
+  expect(screen.getByRole('link', { name: 'Erneut versuchen' }).getAttribute('href')).toBe('/')
+})
+
 test('a dialog is labelled by its title and closes from its own controls', async () => {
   // jsdom has no modal dialog support; model the part of the platform the component relies on.
   const proto = HTMLDialogElement.prototype
