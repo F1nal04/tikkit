@@ -15,8 +15,10 @@ once `images` has built the production images:
 | `compose` | Loads the images, starts PostgreSQL, applies migrations, and checks TLS, readiness, SSR, and security headers on pages, API responses and assets. It verifies rejected hosts and login origins, request-ID replacement, and client-address spoofing protection. It recreates the stack to test both durable volumes, then verifies rejection and readiness reporting for an unknown migration. It then runs the full portal workflow through Caddy in a fresh isolated project. That run uses an HTTPS provider stub and verifies data across recreation of the application containers. The `api` job also checks and unit-tests the backup alert rules with `promtool`. |
 | `compose-drill` | Loads the images and runs the reduced [backup and restore drill](backup-restore.md#restore-drill) in its own Compose projects. |
 
-`.github/workflows/security.yml` has one more job, `audit` (dependency
-advisories and the secret scan); see [security-scanning.md](security-scanning.md).
+`.github/workflows/security.yml` has two more jobs: `audit` on pull requests
+(advisories the change introduces, and the secret scan) and `advisories` for
+`main` (every advisory, daily, tracked in an issue); see
+[security-scanning.md](security-scanning.md).
 
 On failure, Playwright traces, screenshots, and the HTML report are uploaded
 as the `playwright` artifact. The `workflows` job uploads its traces, videos, screenshots, and HTML report as `playwright-workflows-en` and `playwright-workflows-de`. The Compose run uploads the same artifacts as `playwright-compose-workflows`. See [testing.md](testing.md).
@@ -32,8 +34,10 @@ The required checks should be **`api`**, **`api-release`**, **`web`**, **`compos
 of these jobs breaks branch protection: the old name stays "expected" forever
 and every pull request to `main` is blocked.
 
-`audit` is not required. Its advisory steps fail when an advisory is published,
-without any change in the repository, and would then block every merge.
+`audit` is not required. It fails a pull request only for advisories that the
+pull request itself introduces and for secrets in its commits, so it can be
+made required. Advisories published against what `main` already locks are
+reported by the scheduled `advisories` job, which never runs on pull requests.
 
 The existing `main` protection has `api`, `api-release`, and `web`.
 The repository owner needs to add `compose` and `compose-drill` after GitHub
