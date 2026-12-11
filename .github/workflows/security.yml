@@ -31,7 +31,7 @@ jobs:
         if: github.event_name == 'pull_request'
         with:
           bun-version-file: package.json
-      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         if: github.event_name == 'pull_request'
         with:
           tool: cargo-audit@0.22.2
@@ -61,7 +61,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
-      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: cargo-audit@0.22.2
       - name: Advisories against the locked dependencies
